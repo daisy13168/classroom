@@ -8,7 +8,7 @@
 <button id="login" hidden>用 Google 登入</button>
 <div id="app" hidden><div id="n">0</div><button id="add">＋1</button><p id="d"></p></div>
 <script>
-const CLIENT_ID=''; // 第三步完成後填入
+const CLIENT_ID='106169213959-r3ju89jp6jqcnre481nfupl32ovntsgt.apps.googleusercontent.com';
 const API='https://www.googleapis.com/drive/v3/files', UP='https://www.googleapis.com/upload/drive/v3/files';
 // 每台裝置只寫自己的檔案，讀取時加總，兩台同時按也不會互相蓋掉
 let dev;try{dev=localStorage.dev||(localStorage.dev=crypto.randomUUID().slice(0,8))}catch(e){dev=crypto.randomUUID().slice(0,8)}
