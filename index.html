@@ -7871,6 +7871,7 @@ function saveClassroomBatch(payload) {
     const assessmentRows = assessmentBuild.rows;
 
     /* 每個工作表最多只寫一次 */
+    directGroupRows_(groupEvents, groupRows, studentRows, attendanceMap);
     appendRows_('StudentScores', studentRows);
     appendRows_('GroupScores', groupRows);
     appendRows_('Attendance', attendanceRows);
@@ -8564,16 +8565,40 @@ function heldLessonIds_() {
     readSheet(n).forEach(r => ids.add(String(r.lesson_id))));
   return ids;
 }
+/* 小組加扣分直接算到個人：同時記一筆小組分數（已歸入）和每位出席組員的分數 */
+function directGroupRows_(events, groupRows, studentRows, attendanceMap) {
+  events.forEach(e => {
+    if (!e.direct) return;
+    const row = groupRows.find(r => r.group_score_id === e.eventId);
+    if (!row) return;
+    row.transferred_to_individual = true;
+    row.transfer_rule = 'direct';
+    row.transferred_at = row.created_at;
+    normalizeStudentIds_(e.recipientIds).forEach(studentId => {
+      if (isScoreExcludedStatus_(attendanceMap[String(studentId)] || '')) return;
+      studentRows.push({
+        student_score_id: e.eventId + '-T-' + studentId, lesson_id: row.lesson_id, student_id: studentId,
+        score: Number(e.score), reason_id: '', custom_reason: 'direct', source: 'group_transfer', created_at: row.created_at
+      });
+    });
+  });
+}
 function removeScoreEvents(kind, ids) {
-  const name = kind === 'group' ? 'GroupScores' : 'StudentScores';
-  const key = kind === 'group' ? 'group_score_id' : 'student_score_id';
   const wanted = new Set((ids || []).map(String));
-  const sheet = getSS_().getSheetByName(name);
-  const rows = readSheetWithRows_(name)
-    .filter(x => wanted.has(String(x[key])) && !(kind === 'group' && isTrue_(x.transferred_to_individual)))
-    .map(x => x._row).sort((a,b) => b - a);
-  rows.forEach(r => sheet.deleteRow(r));
-  return {success: true, removed: rows.length};
+  const remove = (name, match) => {
+    const sheet = getSS_().getSheetByName(name);
+    const rows = readSheetWithRows_(name).filter(match).map(x => x._row).sort((a,b) => b - a);
+    rows.forEach(r => sheet.deleteRow(r));
+    return rows.length;
+  };
+  if (kind !== 'group') {
+    return {success: true, removed: remove('StudentScores', x => wanted.has(String(x.student_score_id)))};
+  }
+  const removed = remove('GroupScores', x => wanted.has(String(x.group_score_id)) &&
+    (!isTrue_(x.transferred_to_individual) || String(x.transfer_rule) === 'direct'));
+  remove('StudentScores', x => String(x.source) === 'group_transfer' &&
+    wanted.has(String(x.student_score_id).split('-T-')[0]));
+  return {success: true, removed: removed};
 }
 function renamePencilBox() {
   const OLD = '\u925b\u7b46\u76d2', NEW = '文具';
@@ -15543,8 +15568,6 @@ body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-main
 body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-main>#ls2{display:flex!important}
 body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-side{display:contents!important}
 body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-side>:not(.lesson-tool-nav){display:none!important}
-body.ls2.ls2-seats.ls2-drawer #lesson.workbench-page.page>.workbench-layout>.workbench-side{display:block!important}
-body.ls2.ls2-seats.ls2-drawer #lesson.workbench-page.page>.workbench-layout>.workbench-side>.lesson-tool-panels{display:block!important}
 #ls2{flex:1;flex-direction:column;gap:8px;min-height:0}
 .ls2-groups{flex:1;display:grid;gap:10px;grid-auto-rows:minmax(min-content,1fr);min-height:min-content}
 .ls2-group{background:var(--bg);border-radius:20px;padding:7px;display:flex;flex-direction:column;gap:6px;min-width:0}
@@ -15592,11 +15615,17 @@ body.ls2 #lesson .lesson-save-status{font-size:13px;white-space:nowrap}
 .ls2-chips button.item.sel{font-weight:700}
 .ls2-chips button.plain{border:1.5px solid #bbb;margin-left:14px}
 .ls2-missing{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;font-size:16px;color:#56606e}
-.ls2-classbar{align-items:center}
-.ls2-classbar .label{font-size:17px;font-weight:700}
-.ls2-classbar button.p{background:#e3f3e8;color:#2b7d4b;font-weight:700;min-width:80px}
-.ls2-classbar button.m{background:#fbe9ea;color:#bb4a55;font-weight:700;min-width:80px}
-.ls2-classbar .hint{margin-left:24px;color:#8a6d1d;font-size:16px}
+.ls2-all{display:inline-flex;align-items:center;gap:5px;background:#fff;border-radius:99px;padding:2px 4px 2px 12px;box-shadow:0 1px 4px #0002;white-space:nowrap}
+.ls2-all b{font-size:15px;margin-right:2px}
+.ls2-all button{border:0;border-radius:99px;height:34px;min-width:46px;font-size:17px;font-weight:700;cursor:pointer;background:#e3f3e8;color:#2b7d4b}
+.ls2-all button.m{background:#fbe9ea;color:#bb4a55}
+body.ls2 #lesson .lesson-summary-row{gap:5px}
+body.ls2 #lesson .lesson-summary-row .btn{padding:6px 8px;min-width:0}
+body.ls2 #lesson .lesson-summary-row input,body.ls2 #lesson .lesson-summary-row select{width:auto;padding-left:6px;padding-right:4px;margin:0}
+body.ls2 #lesson .lesson-summary-row input[type=date]{width:136px}
+.ls2-all{padding-left:10px}.ls2-all button{min-width:42px}
+/* 小組分數直接算到個人，不需要「歸入」 */
+#lesson .transfer-area{display:none!important}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -15605,7 +15634,7 @@ const $=id=>document.getElementById(id);
 const COLORS=[['#3b6fd4','#eef3fd'],['#8257c9','#f4effc'],['#c0722a','#fdf3e9'],['#2a8c74','#eaf6f2'],['#c4487a','#fceef4'],['#2b86a3','#e9f5f9']];
 const lesson=$('lesson'), row=lesson.querySelector('.lesson-summary-row'), main=lesson.querySelector('.workbench-main');
 const box=document.createElement('div');box.id='ls2';main.appendChild(box);
-let drawer=false, undoStack=[], nesting=0;
+let undoStack=[], nesting=0;
 
 attendanceStatus=id=>localAttendance[id]?.status||'present';
 
@@ -15615,9 +15644,12 @@ const btn=(text,cls,fn)=>{const b=mk('button',cls,text);b.type='button';b.onclic
 /* 上方列 */
 const counts=mk('span','ls2-only');counts.id='ls2Counts';
 const undoBtn=btn('↶ 復原','btn ls2-only',undo);
-const transferToggle=btn('小組歸入個人','btn ls2-only',()=>{drawer=!drawer;sync()});
 row.insertBefore(counts,row.querySelector('.lesson-summary-spacer'));
-row.append(transferToggle,undoBtn);
+/* 全班加扣分放在上方列 */
+const classAll=mk('span','ls2-all');
+const groupSetup=btn('設定小組','btn',()=>openGroups());
+classAll.append(mk('b','','全班'),btn('＋1','p',()=>wholeClass(1)),btn('−1','m',()=>wholeClass(-1)));
+row.append(classAll,groupSetup,undoBtn);
 const homes=['backBtn','helpTopBtn','lessonCloseoutBtn'].map(id=>{const el=$(id),mark=document.createComment(id);el.before(mark);return {el,mark}});
 function moveButtons(on){
   if(on){row.prepend(homes[0].el);row.append(homes[1].el,homes[2].el)}
@@ -15637,12 +15669,11 @@ function sync(){
   if(on!==wasOn){wasOn=on;moveButtons(on)}
   const mode=on?seatsMode():'';
   document.body.classList.toggle('ls2-seats',!!mode);
-  document.body.classList.toggle('ls2-drawer',mode==='score'&&drawer);
-  transferToggle.style.display=mode==='score'&&currentScoringGroups(currentClassId).length?'':'none';
-  transferToggle.textContent=drawer?'✕ 關閉小組歸入':'小組歸入個人';
+  classAll.style.display=mode==='score'?'':'none';
+  groupSetup.style.display=mode==='score'&&!currentScoringGroups(currentClassId).length?'':'none';
   undoBtn.style.display=mode?'':'none';
   undoBtn.disabled=!undoStack.length;
-  counts.style.display=mode?'':'none';
+  counts.style.display=mode&&mode!=='score'?'':'none';
   if(mode)render(mode);
 }
 
@@ -15676,13 +15707,6 @@ function equipmentBar(){
   counts.textContent=`${eq.equipment_name}：有帶 ${students.length-exempt-lack}・缺 ${lack}`+(exempt?`・免檢查 ${exempt}`:'');
 }
 
-/* 全班加扣分；沒有小組時提示去設定 */
-function classBar(groups){
-  const bar=mk('div','ls2-chips ls2-classbar');
-  bar.append(mk('span','label','全班一起'),btn('＋1','p',()=>wholeClass(1)),btn('−1','m',()=>wholeClass(-1)));
-  if(!groups.length)bar.append(mk('span','hint','這班還沒有分小組'),btn('設定小組','plain',openGroups));
-  box.append(bar);
-}
 function openGroups(){
   const id=currentClassId;V23_SETUP_FLOW='';showPage('seatEditor');renderSeatEditor(id);
   setTimeout(()=>activateEditorPanelV23('editorGroupPanel'),0);
@@ -15761,7 +15785,6 @@ function render(mode){
     chips.append(btn($('allPresentBtn').textContent,'reset',()=>$('allPresentBtn').click()));
     box.append(chips);
   }
-  if(mode==='score')classBar(formal);
   if(mode==='equipment'){equipmentBar();main.scrollTop=scroll;return}
   const n={};currentClassStudents().forEach(s=>{const k=attendanceStatus(s.student_id);n[k]=(n[k]||0)+1});
   counts.textContent=['present','late','sick','personal','official','absent','other'].filter(k=>n[k]||k==='present').map(k=>`${ATT[k].label} ${n[k]||0}`).join('・');
@@ -15774,10 +15797,10 @@ let queued=false;const later=()=>{if(!queued){queued=true;queueMicrotask(()=>{qu
 renderSeatGrid=wrapAfter(renderSeatGrid,later);
 renderGroups=wrapAfter(renderGroups,later);
 showLessonToolPanel=wrapAfter(showLessonToolPanel,later);
-lesson.querySelector('.lesson-tool-nav').addEventListener('click',()=>{drawer=false;later()});
+lesson.querySelector('.lesson-tool-nav').addEventListener('click',later);
 new MutationObserver(()=>{if(lesson.classList.contains('active')!==wasOn)sync()}).observe(lesson,{attributes:true,attributeFilter:['class']});
 $('attendanceModeBtn').addEventListener('click',()=>{if(selectedAttendanceStatus==='present')selectedAttendanceStatus='sick';later()});
-loadLessonState=wrapAfter(loadLessonState,()=>{undoStack=[];drawer=false;later()});
+loadLessonState=wrapAfter(loadLessonState,()=>{undoStack=[];later()});
 $('allPresentBtn').textContent='全部恢復出席';
 /* 「鉛筆盒」改名為「文具」（匯入舊資料後也會改） */
 google.script.run.withSuccessHandler(n=>{if(n)location.reload()}).renamePencilBox();
@@ -15802,6 +15825,22 @@ var wholeClass=track(change=>{
   if(currentScoringGroups(currentClassId).length)addAllGroupScores(change);
   else currentClassStudents().filter(s=>!isExcludedStudent(s.student_id)).forEach(s=>addStudentScore(s.student_id,change));
 });
+/* 小組／全班加扣分：直接算到每位出席學生的個人分數，不用再歸入 */
+function direct(fn){return function(...a){
+  const start=pendingGroupEvents.length;
+  fn.apply(this,a);
+  pendingGroupEvents.slice(start).forEach(ev=>{
+    ev.direct=true;
+    ev.applied=(ev.recipientIds||[]).filter(id=>!isExcludedStudent(id));
+    ev.applied.forEach(id=>{localScores[id]=Number(localScores[id]||0)+ev.score});
+    lessonStateInfo.untransferredGroupEvents--;
+  });
+  renderSeatGrid(currentClassId,'seatGrid',false);renderGroups(currentClassId);
+}}
+addGroupScore=direct(addGroupScore);
+addAllGroupScores=direct(addAllGroupScores);
+/* 小組分數已直接算到個人，收尾時不再提醒「未歸入」 */
+closeoutSummaryWarnings=(warn=>state=>warn(state).filter(t=>!t.includes('未歸入')))(closeoutSummaryWarnings);
 addStudentScore=track(addStudentScore);
 addGroupScore=track(addGroupScore);
 addAllGroupScores=track(addAllGroupScores);
@@ -15843,7 +15882,7 @@ function undo(){
     if(saved.length)google.script.run.withFailureHandler(err=>{alert('復原失敗：'+err.message);loadLessonState()}).removeScoreEvents(kind,saved);
   };
   e.students.forEach(ev=>{localScores[ev.studentId]=Number(localScores[ev.studentId]||0)-ev.score;lessonStateInfo.individualScoreEvents--});
-  e.groups.forEach(ev=>{const k=String(ev.groupId);localGroupScores[k]=Number(localGroupScores[k]||0)-ev.score;lessonStateInfo.groupScoreEvents--;lessonStateInfo.untransferredGroupEvents--});
+  e.groups.forEach(ev=>{const k=String(ev.groupId);localGroupScores[k]=Number(localGroupScores[k]||0)-ev.score;lessonStateInfo.groupScoreEvents--;(ev.applied||[]).forEach(id=>{localScores[id]=Number(localScores[id]||0)-ev.score})});
   remove('student',e.students,pendingStudentEvents);
   remove('group',e.groups,pendingGroupEvents);
   e.att.forEach(a=>{localAttendance[a.id]={status:a.prev,note:''};pendingAttendance[a.id]={studentId:a.id,status:a.prev,note:''}});
