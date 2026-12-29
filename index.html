@@ -8589,6 +8589,17 @@ function renamePencilBox() {
     });
   };
   update('EquipmentTypes', 'equipment_name', v => v === OLD ? NEW : v);
+  // 直笛每一班都顯示（原本只給三年級）
+  const sheet = getSS_().getSheetByName('EquipmentTypes');
+  if (sheet) {
+    const headers = getHeaders_(sheet);
+    readSheetWithRows_('EquipmentTypes')
+      .filter(x => String(x.equipment_type_id) === 'EQ-RECORDER')
+      .forEach(x => ['grade_id', 'subject'].forEach(k => {
+        const col = headers.indexOf(k) + 1;
+        if (col > 0 && String(x[k]) !== 'ALL') { sheet.getRange(x._row, col).setValue('ALL'); changed++; }
+      }));
+  }
   update('Classes', 'equipment_config_json', v => v.split('"' + OLD + '"').join('"' + NEW + '"'));
   return changed;
 }
@@ -15581,6 +15592,11 @@ body.ls2 #lesson .lesson-save-status{font-size:13px;white-space:nowrap}
 .ls2-chips button.item.sel{font-weight:700}
 .ls2-chips button.plain{border:1.5px solid #bbb;margin-left:14px}
 .ls2-missing{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;font-size:16px;color:#56606e}
+.ls2-classbar{align-items:center}
+.ls2-classbar .label{font-size:17px;font-weight:700}
+.ls2-classbar button.p{background:#e3f3e8;color:#2b7d4b;font-weight:700;min-width:80px}
+.ls2-classbar button.m{background:#fbe9ea;color:#bb4a55;font-weight:700;min-width:80px}
+.ls2-classbar .hint{margin-left:24px;color:#8a6d1d;font-size:16px}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -15622,7 +15638,7 @@ function sync(){
   const mode=on?seatsMode():'';
   document.body.classList.toggle('ls2-seats',!!mode);
   document.body.classList.toggle('ls2-drawer',mode==='score'&&drawer);
-  transferToggle.style.display=mode==='score'?'':'none';
+  transferToggle.style.display=mode==='score'&&currentScoringGroups(currentClassId).length?'':'none';
   transferToggle.textContent=drawer?'✕ 關閉小組歸入':'小組歸入個人';
   undoBtn.style.display=mode?'':'none';
   undoBtn.disabled=!undoStack.length;
@@ -15658,6 +15674,18 @@ function equipmentBar(){
   box.append(chips,sum);
   const eq=selectedItem(),lack=missing(eq).length,exempt=students.filter(s=>isExcludedStudent(s.student_id)).length;
   counts.textContent=`${eq.equipment_name}：有帶 ${students.length-exempt-lack}・缺 ${lack}`+(exempt?`・免檢查 ${exempt}`:'');
+}
+
+/* 全班加扣分；沒有小組時提示去設定 */
+function classBar(groups){
+  const bar=mk('div','ls2-chips ls2-classbar');
+  bar.append(mk('span','label','全班一起'),btn('＋1','p',()=>wholeClass(1)),btn('−1','m',()=>wholeClass(-1)));
+  if(!groups.length)bar.append(mk('span','hint','這班還沒有分小組'),btn('設定小組','plain',openGroups));
+  box.append(bar);
+}
+function openGroups(){
+  const id=currentClassId;V23_SETUP_FLOW='';showPage('seatEditor');renderSeatEditor(id);
+  setTimeout(()=>activateEditorPanelV23('editorGroupPanel'),0);
 }
 
 function card(seat,classId,mode,color){
@@ -15733,6 +15761,7 @@ function render(mode){
     chips.append(btn($('allPresentBtn').textContent,'reset',()=>$('allPresentBtn').click()));
     box.append(chips);
   }
+  if(mode==='score')classBar(formal);
   if(mode==='equipment'){equipmentBar();main.scrollTop=scroll;return}
   const n={};currentClassStudents().forEach(s=>{const k=attendanceStatus(s.student_id);n[k]=(n[k]||0)+1});
   counts.textContent=['present','late','sick','personal','official','absent','other'].filter(k=>n[k]||k==='present').map(k=>`${ATT[k].label} ${n[k]||0}`).join('・');
@@ -15768,6 +15797,11 @@ function track(fn){return function(...a){
   later();
 }}
 toggleStudentEquipment=track(toggleStudentEquipment);
+/* 有小組：每組各加減 1（和原本的「全員」相同）；沒有小組：出席學生每人加減 1 */
+var wholeClass=track(change=>{
+  if(currentScoringGroups(currentClassId).length)addAllGroupScores(change);
+  else currentClassStudents().filter(s=>!isExcludedStudent(s.student_id)).forEach(s=>addStudentScore(s.student_id,change));
+});
 addStudentScore=track(addStudentScore);
 addGroupScore=track(addGroupScore);
 addAllGroupScores=track(addAllGroupScores);
