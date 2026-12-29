@@ -2809,7 +2809,7 @@
       <h3>其他設定</h3><div class="sub">需要時再設定，不影響開始上課。</div>
       <div class="setup-other-grid">
         <button class="setup-other-item" id="setupOtherGroups"><strong>固定分組</strong><span>需要小組活動或小組加扣分時設定</span></button>
-        <button class="setup-other-item" id="setupOtherEquipment"><strong>物品檢查</strong><span>課本、鉛筆盒、直笛等</span></button>
+        <button class="setup-other-item" id="setupOtherEquipment"><strong>物品檢查</strong><span>課本、文具、直笛等</span></button>
         <button class="setup-other-item" id="setupOtherAssessment"><strong>形成性評量</strong><span>設定評量項目與 2～5 階量表</span></button>
         <button class="setup-other-item" id="setupOtherTextbook"><strong>教材設定</strong><span>建立班級時選擇年級與教材</span></button>
       </div>
@@ -4044,6 +4044,10 @@ function getClassStatistics(teacherId, classId, startDate, endDate, forceRefresh
       return da.localeCompare(db) || Number(a.period) - Number(b.period);
     });
 
+  const held_ = heldLessonIds_();
+  for (let i = lessons.length - 1; i >= 0; i--) {
+    if (String(lessons[i].status) !== 'completed' && !held_.has(String(lessons[i].lesson_id))) lessons.splice(i, 1);
+  }
   const lessonIds = new Set(lessons.map(l => String(l.lesson_id)));
   const lessonMap = {};
   lessons.forEach(l => lessonMap[String(l.lesson_id)] = l);
@@ -7270,7 +7274,7 @@ function lessonCloseoutSummary_(classId, lessonId) {
 
   let attendanceUnset = 0;
   activeStudents.forEach(s => {
-    if (!attendanceLatest[String(s.student_id)]) attendanceUnset++;
+    
   });
 
   // 個人直接加扣分筆數。group_transfer 不重複算在這裡。
@@ -7438,6 +7442,7 @@ function completeLessonCloseout(teacherId, classId, lessonDate, period, lessonNo
   try {
     lessonId = String(lessonId || '');
     if (!lessonId) lessonId = getOrCreateLesson_(classId, lessonDate, period);
+    savePresentForLesson_(lessonId, classId);
 
     upsertLessonCloseoutNotes_(lessonId, classId, lessonNote, nextReminder);
 
@@ -7604,9 +7609,7 @@ function getLessonState(classId, lessonDate, period, activeStudentIds) {
   if (!activeIds.length) {
     activeIds = readRowsByClassIdV24_('Students', String(classId), true).map(s=>String(s.student_id));
   }
-  const attendanceUnsetCount = activeIds.filter(id =>
-    !attendance[id] || !attendance[id].status
-  ).length;
+  const attendanceUnsetCount = 0;
 
   let assessmentCount = 0;
   Object.keys(assessments).forEach(itemId => {
@@ -7862,7 +7865,7 @@ function saveClassroomBatch(payload) {
       });
     }
 
-    const attendanceRows = buildAttendanceRows_(lessonId, attendanceRecords, now);
+    const attendanceRows = buildAttendanceRows_(lessonId, attendanceRecords.concat(fillPresent_(lessonId, classId, attendanceMap)), now);
     const equipmentRows = buildEquipmentRows_(lessonId, equipmentRecords, now);
     const assessmentBuild = buildAssessmentRows_(lessonId, assessmentRecords, now, attendanceMap);
     const assessmentRows = assessmentBuild.rows;
@@ -8008,9 +8011,7 @@ function getAssessmentState(classId, lessonDate, period, assessmentItemId) {
   const activeStudents = readSheet('Students')
     .filter(x => String(x.class_id) === String(classId) && isTrue_(x.is_active));
 
-  const attendanceUnsetCount = activeStudents
-    .filter(s => !attendance[String(s.student_id)] || !attendance[String(s.student_id)].status)
-    .length;
+  const attendanceUnsetCount = 0;
 
   const result = {lessonId, attendance, assessments, attendanceUnsetCount};
   safeCachePut_(key, result, 75);
@@ -8168,6 +8169,7 @@ function transferGroupScoresToIndividuals(classId, lessonDate, period) {
       .filter(x => String(x.class_id) === String(classId) && isTrue_(x.is_active));
     const activeStudentIds = new Set(activeStudents.map(s => String(s.student_id)));
 
+    savePresentForLesson_(lessonId, classId);
     const attendanceMap = currentAttendanceMap_(lessonId);
     const unset = activeStudents.filter(s => !attendanceMap[String(s.student_id)]);
     if (unset.length) {
@@ -8545,7 +8547,53 @@ function saveClassEquipmentConfigV2538(payload) {
   } finally {lock.releaseLock();}
 }
 
-return {readSheet,getSystemBootstrap,createTeacherProfile,initializeClass,getClassStatistics,getClassDeletePreview,deleteClassAndData,resetTeacherWorkspace,getInitialData,repairClassSeatLinksBySeatNumber,getClassBundleV24,getClassBundle,getInitialCoreData,getReferenceData,getFirstRunDataFast,getStartupDataFast,addStudentToClass,deactivateStudentFromClass,updateClassBoardWidth,deactivateClassGroup,renameClassGroup,getClassGroupNamesV2532,addClassGroupsBatchV2532,addClassGroup,bulkAddStudentsToClass,getGroupingRestrictions,addGroupingRestriction,removeGroupingRestriction,getClassRoster,saveSeatLayout,updateClassSeatLock,updateClassSeatSize,updateClassSeatDisplaySettings,updateClassSeatGroupSync,saveSeatPositionsFast,saveSeatTemplateFast,saveSeatChangesFast,saveSeatSwapFast,undoLastSeatSwap,createSchoolYearV23,createClassV23,bulkAddStudentsToClassV23,updateClassColorV25,getClassDeletePreviewV25,trashClassV25,getRecentlyDeletedClassesV25,restoreClassV25,permanentlyDeleteClassesV25,permanentlyDeleteClassV25,createClassesBatchV24,createSeatsForClassV24,addEmptySeatV24,deleteEmptySeatsV24,saveAssessmentItemV23,deactivateAssessmentItemV23,createClassExport,createManualSystemBackup,listManualSystemBackups,restoreManualSystemBackup,getLessonCloseoutMeta,getLessonCloseoutState,saveLessonCloseoutNotes,completeLessonCloseout,reopenLessonCloseout,getLessonState,saveScoreBatch,saveStudentScoreEvent,saveGroupScoreEvent,saveClassroomBatch,saveAttendanceBatch,saveAttendanceStatus,markAllPresent,saveEquipmentBatch,markEquipmentPresentForClass,getAssessmentState,getAssessmentMakeupQueue,saveAssessmentBatch,transferGroupScoresToIndividuals,undoLastGroupTransfer,saveSeatSwapBatchV2534,getSeatSwapHistoryV2535,getSystemBootstrapV2537,deleteEmptyTeacherWorkspaceV2537,saveClassEquipmentConfigV2538};
+/* 2026-12-29：預設全班出席、只有有紀錄才算上過課、復原加扣分 */
+function fillPresent_(lessonId, classId, attendanceMap) {
+  const map = attendanceMap || currentAttendanceMap_(lessonId);
+  return readSheet('Students')
+    .filter(x => String(x.class_id) === String(classId) && isTrue_(x.is_active) && !map[String(x.student_id)])
+    .map(x => ({studentId: x.student_id, status: 'present', note: ''}));
+}
+function savePresentForLesson_(lessonId, classId) {
+  const records = fillPresent_(lessonId, classId);
+  if (records.length) appendRows_('Attendance', buildAttendanceRows_(lessonId, records, new Date()));
+}
+function heldLessonIds_() {
+  const ids = new Set();
+  ['Attendance','StudentScores','GroupScores','EquipmentRecords','AssessmentRecords'].forEach(n =>
+    readSheet(n).forEach(r => ids.add(String(r.lesson_id))));
+  return ids;
+}
+function removeScoreEvents(kind, ids) {
+  const name = kind === 'group' ? 'GroupScores' : 'StudentScores';
+  const key = kind === 'group' ? 'group_score_id' : 'student_score_id';
+  const wanted = new Set((ids || []).map(String));
+  const sheet = getSS_().getSheetByName(name);
+  const rows = readSheetWithRows_(name)
+    .filter(x => wanted.has(String(x[key])) && !(kind === 'group' && isTrue_(x.transferred_to_individual)))
+    .map(x => x._row).sort((a,b) => b - a);
+  rows.forEach(r => sheet.deleteRow(r));
+  return {success: true, removed: rows.length};
+}
+function renamePencilBox() {
+  const OLD = '\u925b\u7b46\u76d2', NEW = '文具';
+  let changed = 0;
+  const update = (name, column, convert) => {
+    const sheet = getSS_().getSheetByName(name);
+    if (!sheet) return;
+    const col = getHeaders_(sheet).indexOf(column) + 1;
+    if (col < 1) return;
+    readSheetWithRows_(name).forEach(x => {
+      const before = String(x[column] || ''), after = convert(before);
+      if (after !== before) { sheet.getRange(x._row, col).setValue(after); changed++; }
+    });
+  };
+  update('EquipmentTypes', 'equipment_name', v => v === OLD ? NEW : v);
+  update('Classes', 'equipment_config_json', v => v.split('"' + OLD + '"').join('"' + NEW + '"'));
+  return changed;
+}
+
+return {readSheet,getSystemBootstrap,createTeacherProfile,initializeClass,getClassStatistics,getClassDeletePreview,deleteClassAndData,resetTeacherWorkspace,getInitialData,repairClassSeatLinksBySeatNumber,getClassBundleV24,getClassBundle,getInitialCoreData,getReferenceData,getFirstRunDataFast,getStartupDataFast,addStudentToClass,deactivateStudentFromClass,updateClassBoardWidth,deactivateClassGroup,renameClassGroup,getClassGroupNamesV2532,addClassGroupsBatchV2532,addClassGroup,bulkAddStudentsToClass,getGroupingRestrictions,addGroupingRestriction,removeGroupingRestriction,getClassRoster,saveSeatLayout,updateClassSeatLock,updateClassSeatSize,updateClassSeatDisplaySettings,updateClassSeatGroupSync,saveSeatPositionsFast,saveSeatTemplateFast,saveSeatChangesFast,saveSeatSwapFast,undoLastSeatSwap,createSchoolYearV23,createClassV23,bulkAddStudentsToClassV23,updateClassColorV25,getClassDeletePreviewV25,trashClassV25,getRecentlyDeletedClassesV25,restoreClassV25,permanentlyDeleteClassesV25,permanentlyDeleteClassV25,createClassesBatchV24,createSeatsForClassV24,addEmptySeatV24,deleteEmptySeatsV24,saveAssessmentItemV23,deactivateAssessmentItemV23,createClassExport,createManualSystemBackup,listManualSystemBackups,restoreManualSystemBackup,getLessonCloseoutMeta,getLessonCloseoutState,saveLessonCloseoutNotes,completeLessonCloseout,reopenLessonCloseout,getLessonState,saveScoreBatch,saveStudentScoreEvent,saveGroupScoreEvent,saveClassroomBatch,saveAttendanceBatch,saveAttendanceStatus,markAllPresent,saveEquipmentBatch,markEquipmentPresentForClass,getAssessmentState,getAssessmentMakeupQueue,saveAssessmentBatch,transferGroupScoresToIndividuals,undoLastGroupTransfer,saveSeatSwapBatchV2534,getSeatSwapHistoryV2535,getSystemBootstrapV2537,deleteEmptyTeacherWorkspaceV2537,saveClassEquipmentConfigV2538,removeScoreEvents,renamePencilBox};
 })();
 </script>
 <script>
@@ -8938,7 +8986,7 @@ function helpContextSpecV25(){
     const lessonMap={
       scoreToolPanel:{page:'課堂・加扣分',title:'快速記錄個人與小組表現',lead:'直接點左側學生座位即可個人加扣分；正式小組可在右側操作。',items:['連續點擊會先在畫面立即反應，再批次背景寫入。','請假／缺席學生依點名狀態排除計分。','小組分數會保留按下當下的組員快照。'],tip:'學生之後換組，不會回頭改掉先前的小組分數。'},
       attendancePanel:{page:'課堂・點名',title:'記錄本節出缺席',lead:'選擇狀態後直接點學生座位；未特別標記者可維持出席。',items:['支援病假、事假、公假、遲到、缺席與其他。','最後的點名狀態會影響本節計分資格。'],tip:'遲到仍可計分；病假、事假、公假、缺席與其他依既定規則排除。'},
-      equipmentPanel:{page:'課堂・物品檢查',title:'快速檢查課本、鉛筆盒或直笛',lead:'先選檢查項目，再點缺少物品的學生；預設視為有帶。',items:['只需要標記例外學生，減少點擊。','可一鍵把本項恢復為全部有帶。'],tip:'物品紀錄會跟著本節課保存，不需要另外切換頁面。'},
+      equipmentPanel:{page:'課堂・物品檢查',title:'快速檢查課本、文具或直笛',lead:'先選檢查項目，再點缺少物品的學生；預設視為有帶。',items:['只需要標記例外學生，減少點擊。','可一鍵把本項恢復為全部有帶。'],tip:'物品紀錄會跟著本節課保存，不需要另外切換頁面。'},
       tempToolPanel:{page:'課堂・分組與活動',title:'建立本節臨時分組',lead:'臨時分組只影響本節活動，不會覆蓋正式座位或固定組別。',items:['可隨機、就近、配對或手動分組。','請假／缺席學生不會被排進臨時分組。'],tip:'臨時分組保留在目前課堂工作階段，不會改寫正式班級設定。'},
       classToolsPanel:{page:'課堂・教學工具',title:'使用計時與隨機抽取',lead:'可使用倒數計時、隨機抽學生與隨機抽小組。',items:['計時切換到其他功能仍會繼續。','抽取結果可直接接續加扣分。'],tip:'工具不會修改班級名單或座位設定。'},
       seatToolPanel:{page:'課堂・更換座位',title:'本節需要時調整學生座位',lead:'用於上課中的座位更換；正式座位仍以學生 ID 保存。',items:['交換學生時只更新相關座位。','不會因空桌或座號自動修補學生位置。'],tip:'若要大幅調整教室桌位，建議回「班級管理 → 座位配置」。'}
@@ -15458,5 +15506,320 @@ document.getElementById('scoreViewSelect').onchange=function(){
 
 </script>
 
+<style>
+/* 今日課程：新版加扣分／點名畫面 */
+#ls2,.ls2-only{display:none}
+body.ls2 #ldBtn{display:none!important}
+body.ls2 .topbar{display:none!important}
+body.ls2 main,body.ls2 .app,body.ls2 .container{max-width:none!important;margin:0!important;padding:0!important}
+body.ls2{background:#f6f5f2!important;overflow:hidden}
+body.ls2 #lesson.page.active{display:flex!important;flex-direction:column;gap:8px;position:fixed;inset:0;padding:8px 12px 72px!important;margin:0!important;max-width:none!important;background:#f6f5f2;box-sizing:border-box}
+body.ls2 #lesson.workbench-page.page>.lesson-compact-header{flex:none;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none!important}
+body.ls2 #lesson .lesson-summary-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+body.ls2 #lesson .lesson-summary-row .btn{border-radius:99px;white-space:nowrap;margin:0}
+body.ls2 #lesson .lesson-summary-title{font-size:20px}
+body.ls2 .ls2-only{display:inline-block}
+#ls2Counts{font-size:14px;color:#56606e;white-space:nowrap}
+body.ls2 #lesson.workbench-page.page>.workbench-layout{display:flex!important;flex:1;min-height:0;gap:10px}
+body.ls2 #lesson.workbench-page.page>.workbench-layout>.workbench-main{flex:1;min-width:0;min-height:0!important;max-height:none!important;margin:0!important;overflow:auto!important}
+body.ls2 #lesson.workbench-page.page>.workbench-layout>.workbench-side{flex:none;position:static!important;width:330px!important;min-width:330px!important;max-width:330px!important;max-height:none!important;overflow:auto;margin:0!important;z-index:auto!important}
+body.ls2 #lesson .lesson-tool-nav{position:fixed!important;left:12px;right:12px;bottom:8px;top:auto!important;z-index:30;display:grid!important;grid-template-columns:repeat(6,1fr)!important;gap:4px;background:#fff!important;border:0!important;border-radius:18px;padding:5px!important;margin:0!important;box-shadow:0 2px 8px #0002;overflow:visible!important}
+body.ls2 #lesson .lesson-tool-nav button{border:0!important;border-radius:13px!important;background:none!important;color:#56606e!important;font-size:16px!important;min-height:46px;box-shadow:none!important}
+body.ls2 #lesson .lesson-tool-nav button.active{background:#2f4a6d!important;color:#fff!important}
+/* 加扣分／點名：座位占滿整個畫面 */
+body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-main{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;display:flex;flex-direction:column}
+body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-main>*{display:none!important}
+body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-main>#ls2{display:flex!important}
+body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-side{display:contents!important}
+body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-side>:not(.lesson-tool-nav){display:none!important}
+body.ls2.ls2-seats.ls2-drawer #lesson.workbench-page.page>.workbench-layout>.workbench-side{display:block!important}
+body.ls2.ls2-seats.ls2-drawer #lesson.workbench-page.page>.workbench-layout>.workbench-side>.lesson-tool-panels{display:block!important}
+#ls2{flex:1;flex-direction:column;gap:8px;min-height:0}
+.ls2-groups{flex:1;display:grid;gap:10px;grid-auto-rows:minmax(min-content,1fr);min-height:min-content}
+.ls2-group{background:var(--bg);border-radius:20px;padding:7px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.ls2-head{display:flex;align-items:center;gap:8px;color:var(--c);font-size:16px;font-weight:700;padding:0 4px;min-height:30px}
+.ls2-head em{font-style:normal;margin-left:auto;font-size:22px}
+.ls2-head button{width:36px;height:30px;border:0;border-radius:99px;background:#fff;color:var(--c);font-size:19px;line-height:1;padding:0;cursor:pointer}
+.ls2-seatgrid{flex:1;display:grid;gap:6px;grid-auto-rows:1fr}
+.ls2-card{container-type:inline-size;background:#fff;border-radius:14px;box-shadow:0 2px 6px #1f273314;display:flex;flex-direction:column;justify-content:space-between;align-items:center;gap:2px;padding:6px 4px 7px;min-width:0;min-height:100px;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.ls2-card.empty{background:none;box-shadow:none;border:1.5px dashed #1f273326}
+.ls2-card.tap{cursor:pointer}
+.ls2-top{display:flex;width:100%;justify-content:space-between;align-items:center;min-height:22px;gap:2px}
+.ls2-num{font-size:17px;font-weight:700;color:var(--c);padding-left:3px}
+.ls2-tag{font-size:13px;font-weight:700;border-radius:99px;padding:0 6px;line-height:22px;white-space:nowrap}
+.ls2-score{font-size:16px;background:#ffdd6b;color:#222}
+.ls2-score.neg{background:#6d4596;color:#fff}
+.ls2-name{font-size:30px;font-size:min(30px,calc(100cqw / 3.6));font-weight:700;color:#111;white-space:nowrap;line-height:1.25}
+.ls2-btns{display:flex;gap:8px;gap:min(10px,6cqw);min-height:32px}
+.ls2-btns button{width:42px;width:min(42px,40cqw);height:32px;border:0;border-radius:99px;font-size:21px;line-height:1;padding:0;cursor:pointer;background:#eef6f0;color:#2b7d4b}
+.ls2-btns button.m{background:#fbeff0;color:#bb4a55}
+.ls2-card.st-sick{background:#f9d5d8}.st-sick .ls2-tag{color:#a3303d;background:#fff}
+.ls2-card.st-late{background:#ffe6a8}.st-late .ls2-tag{color:#7a5200;background:#fff}
+.ls2-card.st-personal{background:#e4d7f5}.st-personal .ls2-tag{color:#59328a;background:#fff}
+.ls2-card.st-official{background:#d3e6fa}.st-official .ls2-tag{color:#1d5488;background:#fff}
+.ls2-card.st-absent{background:#d9d9dd}.st-absent .ls2-tag{color:#333;background:#fff}
+.ls2-card.st-other{background:#e8ded2}.st-other .ls2-tag{color:#6b4a22;background:#fff}
+.ls2-board{flex:none;height:28px;line-height:28px;background:#3d4b43;color:#fff;border-radius:99px;text-align:center;letter-spacing:.6em;font-size:14px;width:60%;margin:0 auto}
+.ls2-chips{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.ls2-chips button{border:0;border-radius:99px;background:#fff;box-shadow:0 1px 4px #0002;font-size:17px;padding:8px 18px;cursor:pointer;color:#333}
+.ls2-chips button.on{background:#2f4a6d;color:#fff;font-weight:700}
+.ls2-chips button.reset{background:#2a8c74;color:#fff;margin-left:14px}
+body.ls2 #lesson.workbench-page.page>.workbench-layout{flex-direction:row!important;align-items:stretch!important;margin:0!important;padding:0!important;width:100%}
+body.ls2 #lesson.workbench-page.page>.workbench-layout>.workbench-main{align-self:stretch;width:auto!important}
+#ls2{width:100%;align-self:stretch}
+.ls2-groups,.ls2-chips,.ls2-board{box-sizing:border-box}
+.ls2-groups{width:100%}
+body.ls2 #lesson .lesson-summary-row{gap:6px;width:100%}
+body.ls2 #lesson .lesson-summary-meta,body.ls2 #lesson .lesson-control.compact label{display:none}
+body.ls2 #lesson .lesson-summary-row .btn{padding:6px 11px;font-size:14px;min-height:38px;height:38px;width:auto}
+body.ls2 #lesson .lesson-summary-title{font-size:18px;white-space:nowrap}
+body.ls2 #lesson .lesson-save-status{font-size:13px;white-space:nowrap}
+#ls2Counts{font-size:13px}
+.ls2-mark{font-size:22px;font-weight:700;line-height:32px;white-space:nowrap}
+.ls2-card.st-exempt{background:#e9e8e4}.st-exempt .ls2-mark{color:#77736a;font-size:18px}
+.ls2-chips button.item{border:2px solid transparent;padding:6px 22px}
+.ls2-chips button.item.sel{font-weight:700}
+.ls2-chips button.plain{border:1.5px solid #bbb;margin-left:14px}
+.ls2-missing{flex:none;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;font-size:16px;color:#56606e}
+</style>
+<script>
+/* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
+(function(){
+const $=id=>document.getElementById(id);
+const COLORS=[['#3b6fd4','#eef3fd'],['#8257c9','#f4effc'],['#c0722a','#fdf3e9'],['#2a8c74','#eaf6f2'],['#c4487a','#fceef4'],['#2b86a3','#e9f5f9']];
+const lesson=$('lesson'), row=lesson.querySelector('.lesson-summary-row'), main=lesson.querySelector('.workbench-main');
+const box=document.createElement('div');box.id='ls2';main.appendChild(box);
+let drawer=false, undoStack=[], nesting=0;
+
+attendanceStatus=id=>localAttendance[id]?.status||'present';
+
+const mk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
+const btn=(text,cls,fn)=>{const b=mk('button',cls,text);b.type='button';b.onclick=ev=>{ev.stopPropagation();fn()};return b};
+
+/* 上方列 */
+const counts=mk('span','ls2-only');counts.id='ls2Counts';
+const undoBtn=btn('↶ 復原','btn ls2-only',undo);
+const transferToggle=btn('小組歸入個人','btn ls2-only',()=>{drawer=!drawer;sync()});
+row.insertBefore(counts,row.querySelector('.lesson-summary-spacer'));
+row.append(transferToggle,undoBtn);
+const homes=['backBtn','helpTopBtn','lessonCloseoutBtn'].map(id=>{const el=$(id),mark=document.createComment(id);el.before(mark);return {el,mark}});
+function moveButtons(on){
+  if(on){row.prepend(homes[0].el);row.append(homes[1].el,homes[2].el)}
+  else homes.forEach(h=>h.mark.after(h.el));
+}
+
+function activePanel(){return lesson.querySelector('.lesson-tool-panel.active')?.id||''}
+function seatsMode(){
+  if(TEMP_ACTIVITY||!currentClassId)return '';
+  const p=activePanel();
+  return p==='scoreToolPanel'?'score':p==='attendancePanel'?'attendance':p==='equipmentPanel'&&equipmentTypesForClass().length?'equipment':'';
+}
+let wasOn=false;
+function sync(){
+  const on=lesson.classList.contains('active');
+  document.body.classList.toggle('ls2',on);
+  if(on!==wasOn){wasOn=on;moveButtons(on)}
+  const mode=on?seatsMode():'';
+  document.body.classList.toggle('ls2-seats',!!mode);
+  document.body.classList.toggle('ls2-drawer',mode==='score'&&drawer);
+  transferToggle.style.display=mode==='score'?'':'none';
+  transferToggle.textContent=drawer?'✕ 關閉小組歸入':'小組歸入個人';
+  undoBtn.style.display=mode?'':'none';
+  undoBtn.disabled=!undoStack.length;
+  counts.style.display=mode?'':'none';
+  if(mode)render(mode);
+}
+
+function cluster(values){ // 座標分列
+  const sorted=[...values].sort((a,b)=>a-b),centers=[];
+  sorted.forEach(v=>{if(!centers.length||v-centers[centers.length-1].last>6)centers.push({first:v,last:v});else centers[centers.length-1].last=v});
+  return v=>Math.max(0,centers.findIndex(c=>v>=c.first&&v<=c.last));
+}
+
+/* 物品檢查：顏色與順序 */
+const ITEM_STYLE=[[/課本/,'#1f5fbf','#e3eefc'],[/直笛/,'#8a5a33','#f3e3d2'],[/文具|鉛筆盒/,'#6d3fae','#efe6fa']];
+const itemRank=eq=>{const i=ITEM_STYLE.findIndex(x=>x[0].test(eq.equipment_name));return i<0?9:i};
+const itemColor=eq=>{const i=itemRank(eq);return i<9?ITEM_STYLE[i].slice(1):['#1d6b5c','#dff1ec']};
+const items=()=>[...equipmentTypesForClass()].sort((a,b)=>itemRank(a)-itemRank(b));
+const selectedItem=()=>items().find(x=>String(x.equipment_type_id)===String(selectedEquipmentTypeId))||items()[0];
+function equipmentBar(){
+  const chips=mk('div','ls2-chips'),sum=mk('div','ls2-missing'),students=currentClassStudents();
+  const missing=eq=>students.filter(s=>!isExcludedStudent(s.student_id)&&equipmentStatus(s.student_id,eq.equipment_type_id)==='missing')
+    .map(s=>Number(s.seat_number)).sort((a,b)=>a-b);
+  sum.append(mk('span','','今天缺'));
+  items().forEach(eq=>{
+    const id=String(eq.equipment_type_id),on=id===String(selectedEquipmentTypeId),[fg,bg]=itemColor(eq);
+    const b=btn(eq.equipment_name,'item'+(on?' sel':''),()=>{selectedEquipmentTypeId=id;buildEquipmentToolbar();renderEquipmentSummary();renderSeatGrid(currentClassId,'seatGrid',false)});
+    b.style.color=fg;b.style.background=bg;if(on)b.style.borderColor=fg;
+    chips.append(b);
+    const t=mk('b','',eq.equipment_name+'：'+(missing(eq).join('、')||'無'));t.style.color=fg;sum.append(t);
+  });
+  chips.append(btn($('allEquipmentPresentBtn').textContent,'plain',()=>$('allEquipmentPresentBtn').click()));
+  box.append(chips,sum);
+  const eq=selectedItem(),lack=missing(eq).length,exempt=students.filter(s=>isExcludedStudent(s.student_id)).length;
+  counts.textContent=`${eq.equipment_name}：有帶 ${students.length-exempt-lack}・缺 ${lack}`+(exempt?`・免檢查 ${exempt}`:'');
+}
+
+function card(seat,classId,mode,color){
+  const c=mk('div','ls2-card');c.style.setProperty('--c',color);
+  const st=seat.student_id?seatForStudentSafe(seat):null;
+  if(!st){c.classList.add('empty');return c}
+  const id=st.student_id,status=attendanceStatus(id),excluded=EXCLUDED.has(status);
+  if(status!=='present'&&mode!=='equipment')c.classList.add('st-'+status);
+  c.dataset.studentId=id;
+  const top=mk('div','ls2-top');top.append(mk('span','ls2-num',st.seat_number));
+  const score=excluded?0:Number(localScores[id]||0);
+  if(status!=='present'&&mode!=='equipment')top.append(mk('span','ls2-tag',ATT[status]?.label||status));
+  if(score&&mode==='score')top.append(mk('span','ls2-tag ls2-score'+(score<0?' neg':''),(score>0?'+':'−')+Math.abs(score)));
+  c.append(top,mk('div','ls2-name',st.student_name));
+  const foot=mk('div','ls2-btns');
+  if(mode==='score'&&!excluded)foot.append(btn('＋','p',()=>addStudentScore(id,1)),btn('−','m',()=>addStudentScore(id,-1)));
+  c.append(foot);
+  if(mode==='equipment'){
+    const eq=selectedItem();
+    if(excluded){c.classList.add('st-exempt');foot.append(mk('span','ls2-mark','免檢查'))}
+    else{
+      if(equipmentStatus(id,selectedEquipmentTypeId)==='missing'){
+        const [fg,bg]=itemColor(eq);c.style.background=bg;
+        const m=mk('span','ls2-mark','缺');m.style.color=fg;foot.append(m);
+      }
+      c.classList.add('tap');c.onclick=()=>toggleStudentEquipment(id);
+    }
+  }
+  if(mode==='attendance'){
+    c.classList.add('tap');
+    c.onclick=()=>{if(attendanceStatus(id)!==selectedAttendanceStatus)setStudentAttendance(id,selectedAttendanceStatus)};
+  }
+  return c;
+}
+
+function render(mode){
+  const classId=currentClassId,scroll=main.scrollTop;
+  box.innerHTML='';
+  const seats=classSeatsSorted(classId).map(s=>({s,p:toDisplayPoint(baseSeatPoint(s,classId),classId)}));
+  const by={};seats.forEach(x=>{const g=Number(x.s.seat_group_no)||0;(by[g]=by[g]||[]).push(x)});
+  const groups=Object.keys(by).map(Number).map(g=>({g,list:by[g],
+    x:by[g].reduce((a,i)=>a+i.p.x,0)/by[g].length, y:by[g].reduce((a,i)=>a+i.p.y,0)/by[g].length}));
+  // 組與組依教室位置排列（兩組中心高度相差超過 18% 視為不同排）
+  groups.sort((a,b)=>a.y-b.y);
+  const bands=[];groups.forEach(g=>{const b=bands[bands.length-1];if(b&&g.y-b[0].y<18)b.push(g);else bands.push([g])});
+  bands.forEach(b=>b.sort((a,b)=>a.x-b.x));
+  const cols=Math.max(1,...bands.map(b=>b.length));
+  const wrap=mk('div','ls2-groups');wrap.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;
+  const formal=currentScoringGroups(classId);
+  bands.forEach((band,bi)=>band.forEach((info,ci)=>{
+    const [color,bg]=info.g?COLORS[(info.g-1)%COLORS.length]:['#56606e','#efede8'];
+    const panel=mk('section','ls2-group');panel.style.cssText=`--c:${color};--bg:${bg};grid-row:${bi+1};grid-column:${ci+1}`;
+    const xs=cluster(info.list.map(i=>i.p.x)),ys=cluster(info.list.map(i=>i.p.y));
+    const grid=mk('div','ls2-seatgrid');
+    grid.style.gridTemplateColumns=`repeat(${Math.max(...info.list.map(i=>xs(i.p.x)))+1},minmax(0,1fr))`;
+    info.list.forEach(i=>{const c=card(i.s,classId,mode,color);c.style.gridColumn=xs(i.p.x)+1;c.style.gridRow=ys(i.p.y)+1;grid.appendChild(c)});
+    if(info.g){
+      const head=mk('div','ls2-head');head.append(mk('span','',classGroupNameV2531(classId,info.g)));
+      const group=formal.find(f=>Number(f.group_order)===info.g);
+      if(group&&mode==='score'){
+        const n=Number(localGroupScores[String(group.group_id)]||0);
+        head.append(mk('em','',scoreText(n)),btn('＋','',()=>addGroupScore(group,1)),btn('−','',()=>addGroupScore(group,-1)));
+      }
+      panel.append(head);
+    }
+    panel.append(grid);wrap.appendChild(panel);
+  }));
+  const board=mk('div','ls2-board','黑板');
+  if($('scoreViewSelect').value==='student')box.append(board,wrap);else box.append(wrap,board);
+  if(mode==='attendance'){
+    const chips=mk('div','ls2-chips');
+    ['sick','personal','official','late','absent','other','present'].forEach(k=>chips.append(btn(ATT[k].label,k===selectedAttendanceStatus?'on':'',()=>{selectedAttendanceStatus=k;sync()})));
+    chips.append(btn($('allPresentBtn').textContent,'reset',()=>$('allPresentBtn').click()));
+    box.append(chips);
+  }
+  if(mode==='equipment'){equipmentBar();main.scrollTop=scroll;return}
+  const n={};currentClassStudents().forEach(s=>{const k=attendanceStatus(s.student_id);n[k]=(n[k]||0)+1});
+  counts.textContent=['present','late','sick','personal','official','absent','other'].filter(k=>n[k]||k==='present').map(k=>`${ATT[k].label} ${n[k]||0}`).join('・');
+  main.scrollTop=scroll;
+}
+
+/* 原本的畫面更新後，同步更新新版畫面 */
+const wrapAfter=(fn,after)=>function(...a){const r=fn.apply(this,a);after(...a);return r};
+let queued=false;const later=()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;sync()})}};
+renderSeatGrid=wrapAfter(renderSeatGrid,later);
+renderGroups=wrapAfter(renderGroups,later);
+showLessonToolPanel=wrapAfter(showLessonToolPanel,later);
+lesson.querySelector('.lesson-tool-nav').addEventListener('click',()=>{drawer=false;later()});
+new MutationObserver(()=>{if(lesson.classList.contains('active')!==wasOn)sync()}).observe(lesson,{attributes:true,attributeFilter:['class']});
+$('attendanceModeBtn').addEventListener('click',()=>{if(selectedAttendanceStatus==='present')selectedAttendanceStatus='sick';later()});
+loadLessonState=wrapAfter(loadLessonState,()=>{undoStack=[];drawer=false;later()});
+$('allPresentBtn').textContent='全部恢復出席';
+/* 「鉛筆盒」改名為「文具」（匯入舊資料後也會改） */
+google.script.run.withSuccessHandler(n=>{if(n)location.reload()}).renamePencilBox();
+
+/* 復原 */
+function track(fn){return function(...a){
+  if(nesting)return fn.apply(this,a);
+  const s=pendingStudentEvents.length,g=pendingGroupEvents.length,before=JSON.stringify(localAttendance),beforeEq=JSON.stringify(localEquipment);
+  nesting++;try{fn.apply(this,a)}finally{nesting--}
+  const entry={students:pendingStudentEvents.slice(s),groups:pendingGroupEvents.slice(g),att:[],eq:[]};
+  const oldEq=JSON.parse(beforeEq);
+  Object.keys(localEquipment).forEach(id=>Object.keys(localEquipment[id]).forEach(type=>{
+    const prev=oldEq[id]?.[type]?.status||'present';if(prev!==localEquipment[id][type].status)entry.eq.push({id,type,prev})}));
+  const old=JSON.parse(before);
+  Object.keys(localAttendance).forEach(id=>{const prev=old[id]?.status||'present';if(prev!==localAttendance[id].status)entry.att.push({id,prev})});
+  if(entry.students.length||entry.groups.length||entry.att.length||entry.eq.length)undoStack.push(entry);
+  later();
+}}
+toggleStudentEquipment=track(toggleStudentEquipment);
+addStudentScore=track(addStudentScore);
+addGroupScore=track(addGroupScore);
+addAllGroupScores=track(addAllGroupScores);
+setStudentAttendance=track(setStudentAttendance);
+const resetAll=track(()=>{
+  currentClassStudents().forEach(s=>{if(attendanceStatus(s.student_id)==='present')return;
+    localAttendance[s.student_id]={status:'present',note:''};
+    pendingAttendance[s.student_id]={studentId:s.student_id,status:'present',note:''}});
+  renderSeatGrid(currentClassId,'seatGrid',false);renderAttendanceSummary();
+  setSaveStatus('等待批次儲存…','saving');scheduleUnifiedSave();
+});
+/* 不用瀏覽器的確認視窗（有些瀏覽器會擋掉，按了像沒反應），改成按兩次 */
+function twoTap(button,label,nothing,run){
+  let armed=false,timer;
+  const show=text=>{button.textContent=text;later()};
+  button.onclick=()=>{
+    clearTimeout(timer);
+    const none=nothing();
+    if(!armed&&!none){armed=true;show('再按一次確認')}
+    else{armed=false;if(!none)run();show(none||'✓ 已恢復')}
+    timer=setTimeout(()=>{armed=false;show(label)},3000);
+  };
+}
+twoTap($('allPresentBtn'),'全部恢復出席',
+  ()=>currentClassStudents().every(s=>attendanceStatus(s.student_id)==='present')&&'目前全班都是出席',resetAll);
+const equipBtn=$('allEquipmentPresentBtn'),restoreEquipment=equipBtn.onclick;
+equipBtn.textContent='全部恢復為有帶';
+twoTap(equipBtn,'全部恢復為有帶',
+  ()=>!!selectedEquipmentTypeId&&currentClassStudents().every(s=>isExcludedStudent(s.student_id)||equipmentStatus(s.student_id,selectedEquipmentTypeId)!=='missing')&&'本項目前全班都有帶',
+  track(()=>{const ask=window.confirm;window.confirm=()=>true;try{restoreEquipment()}finally{window.confirm=ask}}));
+
+function undo(){
+  if(!undoStack.length)return;
+  if(batchSaving){setTimeout(undo,300);return}
+  const e=undoStack.pop();
+  const remove=(kind,events,pending)=>{
+    const saved=[];
+    events.forEach(ev=>{const i=pending.indexOf(ev);if(i>=0)pending.splice(i,1);else saved.push(ev.eventId)});
+    if(saved.length)google.script.run.withFailureHandler(err=>{alert('復原失敗：'+err.message);loadLessonState()}).removeScoreEvents(kind,saved);
+  };
+  e.students.forEach(ev=>{localScores[ev.studentId]=Number(localScores[ev.studentId]||0)-ev.score;lessonStateInfo.individualScoreEvents--});
+  e.groups.forEach(ev=>{const k=String(ev.groupId);localGroupScores[k]=Number(localGroupScores[k]||0)-ev.score;lessonStateInfo.groupScoreEvents--;lessonStateInfo.untransferredGroupEvents--});
+  remove('student',e.students,pendingStudentEvents);
+  remove('group',e.groups,pendingGroupEvents);
+  e.att.forEach(a=>{localAttendance[a.id]={status:a.prev,note:''};pendingAttendance[a.id]={studentId:a.id,status:a.prev,note:''}});
+  e.eq.forEach(a=>{localEquipment[a.id][a.type]={status:a.prev,note:''};pendingEquipment[a.id+'|'+a.type]={studentId:a.id,equipmentTypeId:a.type,status:a.prev,note:''}});
+  renderSeatGrid(currentClassId,'seatGrid',false);renderGroups(currentClassId);renderAttendanceSummary();renderEquipmentSummary();
+  if(hasPendingData())scheduleUnifiedSave();else updateFinalSaveStatus();
+  sync();
+}
+sync();
+})();
+</script>
 </body>
 </html>
