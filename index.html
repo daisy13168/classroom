@@ -4142,6 +4142,8 @@ function getClassStatistics(teacherId, classId, startDate, endDate, forceRefresh
       }
       formalGroupMap[key].score += value;
       formalGroupMap[key].event_count++;
+      if (value > 0) formalGroupMap[key].plus_count = (formalGroupMap[key].plus_count || 0) + 1;
+      if (value < 0) formalGroupMap[key].minus_count = (formalGroupMap[key].minus_count || 0) + 1;
     } else {
       tempGroupScore += value;
       tempGroupEvents++;
@@ -4229,6 +4231,16 @@ function getClassStatistics(teacherId, classId, startDate, endDate, forceRefresh
     assessmentMap[itemId].levels[String(level)] = (assessmentMap[itemId].levels[String(level)] || 0) + 1;
   });
 
+  const lessonOrder_ = {};
+  lessons.forEach((l, i) => lessonOrder_[String(l.lesson_id)] = i);
+  Object.keys(assessmentLatest).sort((a,b) => lessonOrder_[a.split('|')[0]] - lessonOrder_[b.split('|')[0]]).forEach(key => {
+    const p = key.split('|'), st = studentStats[p.slice(2).join('|')], level = Number(assessmentLatest[key]) || 0;
+    if (!st || level < 1) return;
+    st.assess = st.assess || {};
+    const r = st.assess[p[1]] || (st.assess[p[1]] = {latest:0, count:0});
+    r.latest = level; r.count++;
+  });
+
   const studentRows = Object.keys(studentStats)
     .map(id => {
       const s = studentStats[id];
@@ -4243,6 +4255,7 @@ function getClassStatistics(teacherId, classId, startDate, endDate, forceRefresh
         attendance:s.attendance,
         missing_count:s.missing_count,
         assessment_count:s.assessment_count,
+        assess:s.assess || {},
         assessment_average:s.assessment_count ? Number((s.assessment_sum / s.assessment_count).toFixed(2)) : 0
       };
     })
@@ -15730,6 +15743,38 @@ body.ls2 #lesson .lesson-tool-nav button{font-size:15px!important;white-space:no
 .as2-menurow button.on{background:#2f4a6d;color:#fff;font-weight:700}
 .as2-menurow button.plain{background:#fff;border:1.5px solid #bbb;font-size:14px}
 .as2-key{align-self:center;border-radius:99px;padding:4px 14px;font-size:15px;font-weight:700}
+/* 紀錄統計 */
+body.st2 #ldBtn{display:none!important}
+.stats-summary-card{border-top:5px solid var(--tc,#4a5b78)!important;border-radius:16px!important}
+.stats-summary-card .k{font-size:14px!important;color:var(--tc)!important}
+.stats-summary-card .v{font-size:32px!important}
+.stats-summary-card .s{font-size:12px!important}
+.stats-main-card{--tc:#4a5b78;--tb:#eef0f4}
+.stats-main-card:has([data-stats-panel=statsStudentPanel].active){--tc:#2f62c4;--tb:#e6eefc}
+.stats-main-card:has([data-stats-panel=statsGroupPanel].active){--tc:#7449bd;--tb:#f0e9fb}
+.stats-main-card:has([data-stats-panel=statsAttendancePanel].active){--tc:#2b7d4b;--tb:#e3f3e8}
+.stats-main-card:has([data-stats-panel=statsEquipmentPanel].active){--tc:#8a5a33;--tb:#f5eadd}
+.stats-main-card:has([data-stats-panel=statsAssessmentPanel].active){--tc:#b0601c;--tb:#fdeeda}
+.stats-tab{border-radius:99px!important;font-size:15px!important}
+.stats-tab.active{background:var(--tc)!important;border-color:var(--tc)!important}
+.stats-table-wrap{max-height:65vh}
+.stats-table th{position:sticky;top:0;z-index:2;background:var(--tb)!important;color:var(--tc)!important;font-size:14px!important;white-space:nowrap}
+.stats-table td{font-size:15px!important}
+.stats-table tbody tr:nth-child(even){background:#f8f8f6}
+.stats-table tfoot td{position:sticky;bottom:0;background:var(--tb);font-weight:800;border-top:2px solid var(--tc)}
+.stats-table td.total{font-weight:900;border-left:2px solid var(--tb);font-size:17px!important}
+.stats-table td.zero,.stats-table .stats-score-zero{color:#b9bfc9;font-weight:400}
+.stats-table td.flag-bad,.stats-table td.flag-r{background:#fbe1e3}
+.stats-table td.flag-warn{background:#fff0c9}
+.stats-table td.flag-eq0{background:#e3eefc;color:#1f5fbf;font-weight:800}
+.stats-table td.flag-eq1{background:#f3e3d2;color:#8a5a33;font-weight:800}
+.stats-table td.flag-eq2{background:#efe6fa;color:#6d3fae;font-weight:800}
+.stats-table td.flag-eq9{background:#dff1ec;font-weight:800}
+.stats-table th.eq0{color:#1f5fbf!important}.stats-table th.eq1{color:#8a5a33!important}.stats-table th.eq2{color:#6d3fae!important}
+.stats-table.wide td,.stats-table.wide th{white-space:nowrap}
+.stats-h{font-size:15px;margin:12px 0 6px;color:var(--tc)}
+.lv-chip{display:inline-block;border-radius:99px;padding:2px 10px;margin:1px;font-size:13px;font-weight:700;white-space:nowrap}
+.lv-g{background:#d9f0e0;color:#2b7d4b}.lv-t{background:#d6efef;color:#1f7070}.lv-b{background:#dbe7fb;color:#2f62c4}.lv-y{background:#ffecb8;color:#8a5700}.lv-r{background:#f9d9dc;color:#a3303d}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -16322,6 +16367,108 @@ asBackBtn.onclick=function(){
   else asOldBack.apply(this,arguments);
 };
 asSync();
+})();
+/* ===== 紀錄統計：每個分頁不同的合計欄位與顏色 ===== */
+(function(){
+const esc=statsEscape,N=v=>Number(v)||0;
+const score=v=>`<td class="num ${statsScoreClass(v)}${N(v)<0?' flag-bad':''}">${esc(statsScoreText(v))}</td>`;
+const num=(v,flag)=>`<td class="num${N(v)?(flag?' '+flag:''):' zero'}">${N(v)}</td>`;
+const active=()=>(STATS_DATA.students||[]).filter(s=>s.is_active);
+const sum=(rows,fn)=>rows.reduce((a,x)=>a+N(fn(x)),0);
+const who=s=>`<td class="c1">${esc(s.seat_number)}</td><td class="c2">${esc(s.student_name)}${s.is_active?'':'<span class="stats-inactive">已轉出</span>'}</td>`;
+const table=(head,body,foot,empty,cls)=>`<div class="stats-table-wrap"><table class="stats-table ${cls||''}"><thead><tr>${head}</tr></thead><tbody>${body||`<tr><td colspan="30" class="stats-muted">${empty}</td></tr>`}</tbody>${body&&foot?`<tfoot><tr>${foot}</tr></tfoot>`:''}</table></div>`;
+const th=(t,n)=>`<th${n?' class="num"':''}>${esc(t)}</th>`;
+const put=(id,html)=>{document.getElementById(id).innerHTML=html};
+const rate=a=>{const t=sum(Object.values(a||{}),x=>x);return t?Math.round((N(a.present)+N(a.late))/t*100)+'%':'—'};
+const AWAY=['sick','personal','official','absent','other'];
+const away=a=>sum(AWAY,k=>a?.[k]);
+const LV={2:['g','r'],3:['g','y','r'],4:['g','b','y','r'],5:['g','t','b','y','r']};
+const itemOf=id=>(DATA.assessmentItems||[]).find(i=>String(i.assessment_item_id)===String(id))||null;
+const levelChip=(id,level,extra)=>{const list=assessmentScaleLevelsV23(itemOf(id)),i=list.findIndex(x=>x.level===N(level));
+  return i<0?String(level):`<span class="lv-chip lv-${LV[list.length][i]}">${esc(list[i].label)}${extra||''}</span>`};
+
+renderStatsSummary=function(){
+  const s=STATS_DATA.summary||{},rows=active();
+  const total={present:0,late:0,sick:0,personal:0,official:0,absent:0,other:0};
+  Object.keys(total).forEach(k=>total[k]=N(STATS_DATA.attendance_summary?.[k]));
+  const avg=rows.length?(sum(rows,x=>x.score_total)/rows.length).toFixed(1):'0';
+  put('statsSummaryCards',[
+    ['📅','上課節數',N(s.lesson_count),'日期＋節次','#4a5b78'],
+    ['👧','學生人數',N(s.student_count),'目前在班','#4a5b78'],
+    ['⭐','平均分數',avg,'全班合計 '+statsScoreText(s.score_total||0),'#2f62c4'],
+    ['✅','出席率',rate(total),'請假缺席 '+N(s.absence_count)+' 人次','#2b7d4b'],
+    ['🎒','缺帶物品',N(s.missing_count),'人次','#8a5a33'],
+    ['📝','評量紀錄',N(s.assessment_count),'筆','#c0722a']
+  ].map(c=>`<div class="stats-summary-card" style="--tc:${c[4]}"><div class="k">${c[0]} ${c[1]}</div><div class="v">${esc(c[2])}</div><div class="s">${esc(c[3])}</div></div>`).join(''));
+};
+
+renderStatsStudents=function(){
+  const rows=STATS_DATA.students||[],act=active(),n=act.length||1;
+  const avg=fn=>(sum(act,fn)/n).toFixed(1);
+  put('statsStudentPanel',table(
+    th('座號')+th('姓名')+th('個人',1)+th('小組',1)+th('出席率',1)+th('缺帶',1)+th('評量次數',1)+th('總分',1),
+    rows.map(s=>`<tr>${who(s)}${score(s.individual_score)}${score(s.group_score)}<td class="num${away(s.attendance)?' flag-warn':''}">${rate(s.attendance)}</td>${num(s.missing_count,'flag-warn')}${num(s.assessment_count)}${score(s.score_total).replace('class="num','class="num total')}</tr>`).join(''),
+    `<td></td><td>班平均</td><td class="num">${avg(x=>x.individual_score)}</td><td class="num">${avg(x=>x.group_score)}</td><td></td><td class="num">${avg(x=>x.missing_count)}</td><td class="num">${avg(x=>x.assessment_count)}</td><td class="num total">${avg(x=>x.score_total)}</td>`,
+    '沒有學生資料。'));
+};
+
+renderStatsGroups=function(){
+  const g=STATS_DATA.formal_groups||[],s=STATS_DATA.summary||{};
+  put('statsGroupPanel',table(
+    th('小組')+th('加分',1)+th('扣分',1)+th('合計',1),
+    g.map(x=>`<tr><td>${esc(x.group_name)}</td>${num(x.plus_count)}${num(x.minus_count,'flag-bad')}${score(x.score)}</tr>`).join(''),
+    `<td>全班合計</td><td class="num">${sum(g,x=>x.plus_count)}</td><td class="num">${sum(g,x=>x.minus_count)}</td><td class="num total">${statsScoreText(sum(g,x=>x.score))}</td>`,
+    '沒有小組加扣分紀錄。')+
+    (N(s.temp_group_events)?`<div class="stats-note">臨時分組另有 ${s.temp_group_events} 次加扣分，合計 ${statsScoreText(s.temp_group_score)}。</div>`:''));
+};
+
+renderStatsAttendance=function(){
+  const rows=STATS_DATA.students||[],keys=['present','late',...AWAY],names={present:'出席',late:'遲到',sick:'病假',personal:'事假',official:'公假',absent:'缺席',other:'其他'};
+  const total={};keys.forEach(k=>total[k]=sum(rows,s=>s.attendance?.[k]));
+  put('statsAttendancePanel',table(
+    th('座號')+th('姓名')+keys.map(k=>th(names[k],1)).join('')+th('請假缺席',1)+th('出席率',1),
+    rows.map(s=>`<tr>${who(s)}${keys.map(k=>num(s.attendance?.[k],k==='present'?'':'flag-warn')).join('')}<td class="num total">${away(s.attendance)}</td><td class="num">${rate(s.attendance)}</td></tr>`).join(''),
+    `<td></td><td>合計</td>${keys.map(k=>`<td class="num">${total[k]}</td>`).join('')}<td class="num total">${away(total)}</td><td class="num">${rate(total)}</td>`,
+    '沒有學生資料。'));
+};
+
+renderStatsEquipment=function(){
+  const rank=n=>/課本/.test(n)?0:/直笛/.test(n)?1:/文具|鉛筆盒/.test(n)?2:9;
+  const found=STATS_DATA.equipment||[];
+  const names=[...new Set([...(DATA.equipmentTypes||[]).filter(e=>rank(e.equipment_name)<9).map(e=>e.equipment_name),...found.map(e=>e.equipment_name)])].sort((a,b)=>rank(a)-rank(b));
+  const miss={};found.forEach(e=>(e.students||[]).forEach(s=>{const k=s.student_id+'|'+e.equipment_name;miss[k]=N(miss[k])+N(s.count)}));
+  const rows=STATS_DATA.students||[],cell=(s,n)=>N(miss[s.student_id+'|'+n]),cls=n=>'eq'+rank(n);
+  put('statsEquipmentPanel',table(
+    th('座號')+th('姓名')+names.map(n=>`<th class="num ${cls(n)}">${esc(n)}</th>`).join('')+th('缺帶合計',1),
+    rows.map(s=>`<tr>${who(s)}${names.map(n=>num(cell(s,n),'flag-'+cls(n))).join('')}<td class="num total">${N(s.missing_count)}</td></tr>`).join(''),
+    `<td></td><td>合計</td>${names.map(n=>`<td class="num">${sum(rows,s=>cell(s,n))}</td>`).join('')}<td class="num total">${sum(rows,s=>s.missing_count)}</td>`,
+    '沒有學生資料。')+'<div class="stats-note">數字是缺帶次數；沒有標記的當作有帶。</div>');
+};
+
+renderStatsAssessment=function(){
+  const items=STATS_DATA.assessments||[],rows=STATS_DATA.students||[];
+  if(!items.length){put('statsAssessmentPanel','<div class="stats-note">這段期間沒有形成性評量紀錄。</div>');return}
+  const dist=a=>assessmentScaleLevelsV23(itemOf(a.assessment_item_id)).map(x=>{const n=N(a.levels?.[String(x.level)]);return n?levelChip(a.assessment_item_id,x.level,` ${n}（${Math.round(n/a.count*100)}%）`):''}).join(' ');
+  put('statsAssessmentPanel',
+    '<h3 class="stats-h">各項目等級分布</h3>'+table(th('評量項目')+th('已評人次',1)+th('等級分布'),
+      items.map(a=>`<tr><td>${esc(a.item_name)}</td>${num(a.count)}<td>${dist(a)}</td></tr>`).join(''),'','')+
+    '<h3 class="stats-h">每位學生最近一次結果</h3>'+table(th('座號')+th('姓名')+items.map(a=>th(a.item_name)).join('')+th('已評次數',1),
+      rows.map(s=>`<tr>${who(s)}${items.map(a=>{const r=s.assess?.[a.assessment_item_id];return r?`<td>${levelChip(a.assessment_item_id,r.latest,r.count>1?' ×'+r.count:'')}</td>`:'<td class="zero">—</td>'}).join('')}<td class="num total">${N(s.assessment_count)}</td></tr>`).join(''),
+      '','沒有學生資料。','wide')+'<div class="stats-note">×2 代表這段期間評過 2 次，顯示的是最近一次。</div>');
+};
+
+/* 總覽的評量不顯示平均分，改顯示已評人次 */
+const overview=renderStatsOverview;
+renderStatsOverview=function(){
+  overview();
+  const by={};(STATS_DATA.assessments||[]).forEach(x=>by[x.item_name]=x.count);
+  document.querySelectorAll('#statsOverviewPanel h3').forEach(h=>{if(!h.textContent.includes('評量'))return;
+    h.parentElement.querySelectorAll('.stats-mini-row').forEach(r=>{const n=by[r.firstElementChild?.textContent];if(n)r.lastElementChild.textContent='已評 '+n+' 人次'})});
+};
+const ICON={statsOverviewPanel:'📊',statsStudentPanel:'👧',statsGroupPanel:'👥',statsAttendancePanel:'✅',statsEquipmentPanel:'🎒',statsAssessmentPanel:'📝'};
+document.querySelectorAll('.stats-tab').forEach(b=>b.textContent=ICON[b.dataset.statsPanel]+' '+b.textContent);
+const watch=()=>document.body.classList.toggle('st2',document.getElementById('stats').classList.contains('active'));
+new MutationObserver(watch).observe(document.getElementById('stats'),{attributes:true,attributeFilter:['class']});
 })();
 </script>
 </body>
