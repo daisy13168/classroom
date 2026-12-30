@@ -15696,6 +15696,31 @@ body.ls2.ls2-tools #lesson .lesson-tool-panels{height:100%;max-height:none!impor
 body.ls2.ls2-ownbar #tempActivityBanner,body.ls2.ls2-tools #tempActivityBanner{display:none!important}
 body.ls2-more #tempToolPanel .temp-result-card{display:none!important}
 body.ls2.ls2-tools .class-tool-card button.primary-action:disabled{opacity:.5;background:#2f5be8;color:#fff}
+/* 組別名稱：一排兩組 */
+#groupInlineList{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#groupInlineList .group-name-editor{display:flex;flex-wrap:nowrap;gap:3px;margin:0;min-width:0}
+#groupInlineList input{flex:1;min-width:0;width:0;padding:4px 6px;min-height:32px;height:32px;font-size:14px;margin:0}
+#groupInlineList button{flex:none;padding:0 7px;min-height:32px;height:32px;font-size:12px;margin:0;width:auto}
+/* 形成性評量 */
+#as2{display:none}
+body.as2{background:#f6f5f2!important;overflow:hidden}
+body.as2 .topbar,body.as2 #ldBtn{display:none!important}
+body.as2 #assessment.page.active{display:block!important;position:fixed;inset:0;margin:0!important;max-width:none!important;padding:0!important;background:#f6f5f2}
+body.as2 #assessment.page>:not(#as2){display:none!important}
+body.as2 #as2{display:flex;flex-direction:column;gap:6px;height:100%;box-sizing:border-box;padding:8px 12px;overflow:auto}
+.as2-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none}
+.as2-head .btn,.as2-head select,.as2-head input{border-radius:99px;height:38px;min-height:38px;margin:0;width:auto;font-size:14px;padding:4px 12px;white-space:nowrap}
+.as2-head input[type=date]{width:150px}
+.as2-title{font-size:19px;white-space:nowrap}
+.as2-head .assessment-status{font-size:13px;margin-left:auto}
+body.as2 #as2 .ls2-groups{flex:1 1 0;min-height:300px}
+.as2-mark{font-size:min(20px,22cqh,22cqw)}
+.ls2-card.as2-off{background:#e9e8e4;opacity:.75}
+.as2-off .as2-mark{color:#77736a}
+.ls2-chips button.mode{border:1.5px solid #2f4a6d55}
+.ls2-chips button.mode:first-of-type{margin-left:14px}
+.ls2-chips button.as2-level{font-weight:700;padding:8px 20px;font-size:17px}
+.as2-queue{max-height:80px;overflow:auto}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -15837,13 +15862,7 @@ function card(seat,classId,mode,color){
   return c;
 }
 
-function render(mode){
-  const classId=currentClassId,scroll=main.scrollTop;
-  box.innerHTML='';
-  const type=TEMP_ACTIVITY?.type, grouping=TEMP_ACTIVITY&&!['tempseat','seatnum'].includes(type);
-  if(grouping&&mode!=='seat'){renderTempGroups(mode);finishRender(mode,scroll);return}
-  const list=TEMP_ACTIVITY&&mode!=='seat'?tempSeatCloneList():classSeatsSorted(classId);
-  const seats=list.map(s=>({s,p:toDisplayPoint(baseSeatPoint(s,classId),classId)}));
+function seatBlocks(seats,classId,makeCard,extra){
   const by={};seats.forEach(x=>{const g=Number(x.s.seat_group_no)||0;(by[g]=by[g]||[]).push(x)});
   const groups=Object.keys(by).map(Number).map(g=>({g,list:by[g],
     x:by[g].reduce((a,i)=>a+i.p.x,0)/by[g].length, y:by[g].reduce((a,i)=>a+i.p.y,0)/by[g].length}));
@@ -15853,24 +15872,35 @@ function render(mode){
   bands.forEach(b=>b.sort((a,b)=>a.x-b.x));
   const cols=Math.max(1,...bands.map(b=>b.length));
   const wrap=mk('div','ls2-groups');wrap.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;
-  const formal=currentScoringGroups(classId);
   bands.forEach((band,bi)=>band.forEach((info,ci)=>{
     const [color,bg]=info.g?COLORS[(info.g-1)%COLORS.length]:['#56606e','#efede8'];
     const panel=mk('section','ls2-group');panel.style.cssText=`--c:${color};--bg:${bg};grid-row:${bi+1};grid-column:${ci+1}`;
     const xs=cluster(info.list.map(i=>i.p.x)),ys=cluster(info.list.map(i=>i.p.y));
     const grid=mk('div','ls2-seatgrid');
     grid.style.gridTemplateColumns=`repeat(${Math.max(...info.list.map(i=>xs(i.p.x)))+1},minmax(0,1fr))`;
-    info.list.forEach(i=>{const c=card(i.s,classId,mode,color);c.style.gridColumn=xs(i.p.x)+1;c.style.gridRow=ys(i.p.y)+1;grid.appendChild(c)});
+    info.list.forEach(i=>{const c=makeCard(i.s,color);c.style.gridColumn=xs(i.p.x)+1;c.style.gridRow=ys(i.p.y)+1;grid.appendChild(c)});
     if(info.g){
       const head=mk('div','ls2-head');head.append(mk('span','',classGroupNameV2531(classId,info.g)));
-      const group=formal.find(f=>Number(f.group_order)===info.g);
-      if(group&&mode==='score'){
-        head.append(mk('i','ls2-gap'),btn('＋','',()=>addGroupScore(group,1)),btn('−','',()=>addGroupScore(group,-1)));
-      }
+      if(extra)extra(head,info.g);
       panel.append(head);
     }
     panel.append(grid);wrap.appendChild(panel);
   }));
+  return wrap;
+}
+
+function render(mode){
+  const classId=currentClassId,scroll=main.scrollTop;
+  box.innerHTML='';
+  const type=TEMP_ACTIVITY?.type, grouping=TEMP_ACTIVITY&&!['tempseat','seatnum'].includes(type);
+  if(grouping&&mode!=='seat'){renderTempGroups(mode);finishRender(mode,scroll);return}
+  const list=TEMP_ACTIVITY&&mode!=='seat'?tempSeatCloneList():classSeatsSorted(classId);
+  const seats=list.map(s=>({s,p:toDisplayPoint(baseSeatPoint(s,classId),classId)}));
+  const formal=currentScoringGroups(classId);
+  const wrap=seatBlocks(seats,classId,(seat,color)=>card(seat,classId,mode,color),(head,g)=>{
+    const group=formal.find(f=>Number(f.group_order)===g);
+    if(group&&mode==='score')head.append(mk('i','ls2-gap'),btn('＋','',()=>addGroupScore(group,1)),btn('−','',()=>addGroupScore(group,-1)));
+  });
   const board=mk('div','ls2-board','黑板');
   if($('scoreViewSelect').value==='student')box.append(board,wrap);else box.append(wrap,board);
   finishRender(mode,scroll);
@@ -16101,6 +16131,151 @@ function undo(){
   sync();
 }
 sync();
+
+/* ===== 形成性評量：和加扣分一樣的大卡片 ===== */
+const page=$('assessment');
+const as=mk('div');as.id='as2';page.appendChild(as);
+const asHead=mk('div','as2-head');asHead.id='as2Head';
+const asBack=$('backBtn'),asBackMark=document.createComment('as-back');
+const asTitle=mk('b','as2-title','形成性評量');
+asHead.append(asTitle,$('assessmentClass'),$('assessmentDate'),$('assessmentPeriod'),$('assessmentSaveStatus'));
+const asUndoBtn=btn('↶ 復原','btn',asUndo),asSaveBtn=btn('💾 儲存','btn',()=>$('assessmentSaveBtn').click());
+asHead.append(asSaveBtn,asUndoBtn);as.append(asHead);
+let asLevel=0,asUndoStack=[],asPresets=false,asOn=false,asArmed=false,asTimer,asQueued=false,asBusy=false;
+const LV={2:['#2b7d4b','#bb4a55'],3:['#2b7d4b','#a86b00','#bb4a55'],4:['#2b7d4b','#2f62c4','#a86b00','#bb4a55'],5:['#2b7d4b','#2a8c8c','#2f62c4','#a86b00','#bb4a55']};
+const LVBG={'#2b7d4b':'#d9f0e0','#2a8c8c':'#d6efef','#2f62c4':'#dbe7fb','#a86b00':'#ffecb8','#bb4a55':'#f9d9dc'};
+const PRESETS={'直笛':['運指','運舌與氣息','節奏','音色'],'歌唱':['音準','節奏','咬字與表情'],'欣賞':['聆聽回應','分享表達'],'合奏':['合作','跟上速度']};
+const asLater=()=>{if(!asQueued&&!asBusy){asQueued=true;queueMicrotask(()=>{asQueued=false;asRender()})}};
+
+async function asAddPreset(group){
+  const have=new Set((DATA.assessmentItems||[]).filter(i=>truthyV23(i.is_active)).map(i=>i.item_name));
+  let n=0,first='';
+  for(const part of PRESETS[group]){
+    const name=group+'｜'+part;if(have.has(name))continue;
+    const payload={teacherId:ACTIVE_TEACHER_ID,assessmentItemId:'ASMT-P-'+Date.now()+'-'+(n++),itemName:name,gradeId:'ALL',textbookId:'',scaleCount:4,isActive:true,
+      level4Label:'熟練',level3Label:'達成',level2Label:'需要協助',level1Label:'尚未達成',level5Label:''};
+    try{
+      const r=await new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no).saveAssessmentItemV23(payload));
+      DATA.assessmentItems.push(r.item);first=first||r.item.assessment_item_id;
+    }catch(err){alert('建立評量項目失敗：'+(err.message||err));break}
+  }
+  asPresets=false;populateAssessmentItems();
+  if(first){$('assessmentItem').value=first;assessmentControlChanged.call($('assessmentItem'))}
+  asRender();
+}
+function asPick(id){
+  if($('assessmentItem').value===id)return;
+  $('assessmentItem').value=id;assessmentControlChanged.call($('assessmentItem'));asRender();
+}
+function asApply(ids,level){
+  const done=[];asBusy=true;
+  ids.forEach(id=>{const prev=Number(localEvals[id]||0);if(prev===level)return;applyAssessmentValue(id,level,false);done.push({id,prev})});
+  asBusy=false;if(done.length)asUndoStack.push({done,mode:assessmentEntryMode});asRender();
+}
+function asUndo(){
+  const e=asUndoStack.pop();if(!e)return;
+  if(e.mode!==assessmentEntryMode)setAssessmentEntryMode(e.mode);
+  asBusy=true;e.done.forEach(d=>applyAssessmentValue(d.id,d.prev,false));asBusy=false;asRender();
+}
+function asCard(seat,cid,color,levels){
+  const c=mk('div','ls2-card');c.style.setProperty('--c',color);
+  const st=seat.student_id?assessmentStudents().find(s=>String(s.student_id)===String(seat.student_id)):null;
+  if(!st){c.classList.add('empty');return c}
+  const id=st.student_id,status=String(assessmentAttendance[id]?.status||''),excluded=assessmentExcluded(id);
+  const makeup=assessmentEntryMode==='makeup',can=makeup?excluded:!excluded,val=Number(localEvals[id]||0);
+  const top=mk('div','ls2-top');top.append(mk('span','ls2-num',st.seat_number));
+  if(status&&status!=='present')top.append(mk('span','ls2-tag',ATT[status]?.label||status));
+  c.append(top,mk('div','ls2-name',st.student_name));
+  const i=levels.findIndex(x=>x.level===val),mark=mk('span','ls2-mark as2-mark',i>=0?levels[i].label:(excluded&&!makeup?'本節免評':'　'));
+  if(i>=0){const fg=LV[levels.length][i];c.style.background=LVBG[fg];mark.style.color=fg}
+  c.append(mark);c.dataset.studentId=id;
+  if(!can){c.classList.add('as2-off');return c}
+  c.classList.add('tap');
+  if(String(focusedAssessmentStudentId||'')===String(id)&&makeup)c.classList.add('picked');
+  /* 再點一次同一等級＝取消 */
+  c.onclick=()=>{if(asLevel)asApply([id],val===asLevel?0:asLevel)};
+  return c;
+}
+function asRender(){
+  if(!asOn||!DATA)return;
+  const scroll=as.scrollTop;while(asHead.nextSibling)asHead.nextSibling.remove();
+  const cid=assessmentClassId();if(!cid){as.append(mk('div','ls2-hint','請先到班級管理建立班級。'));return}
+  const item=getSelectedAssessmentItem(),levels=item?assessmentScaleLevelsV23(item):[];
+  if(!levels.some(x=>x.level===asLevel))asLevel=(levels[levels.length>2?1:0]||{}).level||0;
+  asUndoBtn.disabled=!asUndoStack.length;asSaveBtn.style.display=item?'':'none';
+
+  const itemRow=mk('div','ls2-chips as2-items');itemRow.append(mk('span','ls2-label','項目'));
+  [...$('assessmentItem').options].forEach(o=>itemRow.append(btn(o.textContent,o.value===$('assessmentItem').value?'on':'',()=>asPick(o.value))));
+  itemRow.append(btn('＋ 常用項目','plain',()=>{asPresets=!asPresets;asRender()}),
+    btn('⚙ 管理項目','',()=>{window.__fromAssessment=true;renderAssessmentSettingsV23();showPage('assessmentSettings')}));
+  ['normal','makeup'].forEach((m,i)=>itemRow.append(btn(i?'補評量'+(assessmentMakeupQueue.length?' '+assessmentMakeupQueue.length:''):'評量中',
+    'mode'+(assessmentEntryMode===m?' on':''),()=>{setAssessmentEntryMode(m);asRender()})));
+  as.append(itemRow);
+  if(asPresets||!item){
+    const p=mk('div','ls2-chips as2-presets');p.append(mk('span','ls2-label',item?'加入常用項目：':'還沒有評量項目，點一下就建立：'));
+    Object.keys(PRESETS).forEach(k=>p.append(btn(`${k}（${PRESETS[k].length} 項）`,'reset',()=>asAddPreset(k))));
+    as.append(p);
+  }
+
+  const seats=classSeatsSorted(cid).map(s=>({s,p:toDisplayPoint(baseSeatPoint(s,cid),cid)}));
+  const seated=new Set(seats.map(x=>String(x.s.student_id||'')));
+  const loose=assessmentStudents().filter(s=>!seated.has(String(s.student_id)));
+  const wrap=seatBlocks(seats,cid,(seat,color)=>asCard(seat,cid,color,levels));
+  if(loose.length){
+    const panel=mk('section','ls2-group');panel.style.cssText='--c:#56606e;--bg:#efede8;grid-column:1/-1';
+    const grid=mk('div','ls2-seatgrid');grid.style.gridTemplateColumns='repeat(8,minmax(0,1fr))';
+    loose.forEach(s=>grid.append(asCard({student_id:s.student_id},cid,'#56606e',levels)));
+    panel.append(mk('div','ls2-head','未排座位'),grid);wrap.append(panel);
+  }
+  as.append(wrap);
+
+  if(!item){as.scrollTop=scroll;return}
+  const makeup=assessmentEntryMode==='makeup';
+  if(makeup){
+    const q=mk('div','ls2-chips as2-queue');
+    if(!assessmentMakeupQueue.length)q.append(mk('span','ls2-label','目前沒有要補評量的學生'));
+    assessmentMakeupQueue.forEach((x,i)=>q.append(btn(`${x.seatNumber} ${x.studentName}・${x.lessonDate.slice(5)} ${x.assessmentItemName}`,'',()=>{asUndoStack=[];openMakeupEntry(i)})));
+    q.append(btn('↻ 更新','plain',()=>$('assessmentRefreshMakeupBtn').click()));
+    as.append(q);
+  }
+  const count={},pending=assessmentPendingStudents();
+  assessmentStudents().forEach(s=>{const v=Number(localEvals[s.student_id]||0);if(v)count[v]=(count[v]||0)+1});
+  const bar=mk('div','ls2-chips');bar.append(mk('span','ls2-label','先選等級，再點學生'));
+  levels.forEach((x,i)=>{
+    const fg=LV[levels.length][i],on=x.level===asLevel;
+    const b=btn(`${x.label}　${count[x.level]||0}`,'as2-level',()=>{asLevel=x.level;asRender()});
+    b.style.color=on?'#fff':fg;b.style.background=on?fg:LVBG[fg];bar.append(b);
+  });
+  if(!makeup){
+    const label=levels.find(x=>x.level===asLevel)?.label;
+    const all=btn(asArmed?'再按一次確認':`未評的 ${pending.length} 人全給「${label}」`,'reset',()=>{
+      clearTimeout(asTimer);
+      if(!asArmed){asArmed=true;asTimer=setTimeout(()=>{asArmed=false;asRender()},3000);asRender();return}
+      asArmed=false;asApply(assessmentPendingStudents().map(s=>s.student_id),asLevel);
+    });
+    all.disabled=!pending.length;bar.append(all);
+  }
+  as.append(bar);as.scrollTop=scroll;
+}
+function asSync(){
+  const on=page.classList.contains('active');
+  document.body.classList.toggle('as2',on);
+  if(on!==asOn){asOn=on;if(on){asBack.before(asBackMark);asHead.prepend(asBack);asPresets=false}else asBackMark.replaceWith(asBack)}
+  if(on)asLater();
+}
+new MutationObserver(asSync).observe(page,{attributes:true,attributeFilter:['class']});
+renderAssessmentSeats=wrapAfter(renderAssessmentSeats,asLater);
+loadAssessmentState=(load=>function(){
+  asUndoStack=[];
+  if(!$('assessmentItem').value){localEvals={};assessmentAttendance={};setAssessmentSaveStatus('請先建立評量項目','');renderAssessmentSeats();return}
+  return load.apply(this,arguments);
+})(loadAssessmentState);
+const asBackBtn=$('assessmentSettingsBackBtn'),asOldBack=asBackBtn.onclick;
+asBackBtn.onclick=function(){
+  if(window.__fromAssessment){window.__fromAssessment=false;showPage('assessment');renderAssessment()}
+  else asOldBack.apply(this,arguments);
+};
+asSync();
 })();
 </script>
 </body>
