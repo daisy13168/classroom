@@ -2252,7 +2252,7 @@
 <main>
 <section id="loading" class="page active"><div class="card loading"><h2 id="startupLoadingMessage">正在載入 Google Sheets 資料…</h2><div id="startupLoadingHint" class="sub" style="margin-top:8px">第一次讀取可能需要幾秒鐘。</div><button class="btn" id="startupRetryBtn" style="display:none;margin-top:12px">重新讀取</button></div></section>
 <section id="home" class="page">
-  <div style="text-align:center;margin-top:24px"><h1>科任教師互動課堂平台</h1><div class="sub">Google Sheets 整合版・V25 RC3.8 舊資料快速讀取</div></div>
+  <div style="text-align:center;margin-top:24px"><h1>科任教師互動課堂平台</h1><div class="sub">課堂紀錄與班級管理</div></div>
   <div id="homeSetupReminder" class="home-setup-reminder" style="display:none">
     <div><strong id="homeSetupReminderTitle">尚未完成基本設定</strong><div id="homeSetupReminderText">建立班級 → 加入學生 → 設定座位</div></div>
     <button class="btn primary" id="homeSetupReminderBtn">開始設定</button>
@@ -8642,7 +8642,59 @@ function renamePencilBox() {
   return changed;
 }
 
-return {readSheet,getSystemBootstrap,createTeacherProfile,initializeClass,getClassStatistics,getClassDeletePreview,deleteClassAndData,resetTeacherWorkspace,getInitialData,repairClassSeatLinksBySeatNumber,getClassBundleV24,getClassBundle,getInitialCoreData,getReferenceData,getFirstRunDataFast,getStartupDataFast,addStudentToClass,deactivateStudentFromClass,updateClassBoardWidth,deactivateClassGroup,renameClassGroup,getClassGroupNamesV2532,addClassGroupsBatchV2532,addClassGroup,bulkAddStudentsToClass,getGroupingRestrictions,addGroupingRestriction,removeGroupingRestriction,getClassRoster,saveSeatLayout,updateClassSeatLock,updateClassSeatSize,updateClassSeatDisplaySettings,updateClassSeatGroupSync,saveSeatPositionsFast,saveSeatTemplateFast,saveSeatChangesFast,saveSeatSwapFast,undoLastSeatSwap,createSchoolYearV23,createClassV23,bulkAddStudentsToClassV23,updateClassColorV25,getClassDeletePreviewV25,trashClassV25,getRecentlyDeletedClassesV25,restoreClassV25,permanentlyDeleteClassesV25,permanentlyDeleteClassV25,createClassesBatchV24,createSeatsForClassV24,addEmptySeatV24,deleteEmptySeatsV24,saveAssessmentItemV23,deactivateAssessmentItemV23,createClassExport,createManualSystemBackup,listManualSystemBackups,restoreManualSystemBackup,getLessonCloseoutMeta,getLessonCloseoutState,saveLessonCloseoutNotes,completeLessonCloseout,reopenLessonCloseout,getLessonState,saveScoreBatch,saveStudentScoreEvent,saveGroupScoreEvent,saveClassroomBatch,saveAttendanceBatch,saveAttendanceStatus,markAllPresent,saveEquipmentBatch,markEquipmentPresentForClass,getAssessmentState,getAssessmentMakeupQueue,saveAssessmentBatch,transferGroupScoresToIndividuals,undoLastGroupTransfer,saveSeatSwapBatchV2534,getSeatSwapHistoryV2535,getSystemBootstrapV2537,deleteEmptyTeacherWorkspaceV2537,saveClassEquipmentConfigV2538,removeScoreEvents,renamePencilBox};
+/* 工作區改名、學年度修改／刪除 */
+function renameTeacherWorkspaceV1(teacherId, name) {
+  name = String(name || '').trim();
+  if (!name) throw new Error('請輸入名稱。');
+  const row = findRowObjectFast_('Teachers', 'teacher_id', String(teacherId));
+  if (!row) throw new Error('找不到工作區。');
+  const sheet = getSS_().getSheetByName('Teachers');
+  sheet.getRange(row._row, getHeaders_(sheet).indexOf('teacher_name') + 1).setValue(name);
+  const cls = getSS_().getSheetByName('Classes');
+  const col = getHeaders_(cls).indexOf('subject_teacher') + 1;
+  if (col > 0) readSheetWithRows_('Classes')
+    .filter(c => String(c.subject_teacher) === String(row.teacher_name))
+    .forEach(c => cls.getRange(c._row, col).setValue(name));
+  invalidateInitialDataCache_(teacherId);
+  return { success: true, name: name };
+}
+function renameSchoolYearV1(teacherId, oldId, newName) {
+  newName = String(newName || '').replace(/學年度/g, '').trim();
+  if (!/^\d{2,4}$/.test(newName)) throw new Error('學年度請填數字，例如 115。');
+  const newId = 'SY' + newName;
+  oldId = String(oldId);
+  if (readSheet('SchoolYears').some(y => String(y.school_year_id) !== oldId &&
+      (String(y.school_year_id) === newId || String(y.school_year_name) === newName)))
+    throw new Error(newName + '學年度已經存在。');
+  getSS_().getSheets().forEach(sheet => {
+    if (sheet.getLastRow() < 3) return;
+    const headers = getHeaders_(sheet);
+    const col = headers.indexOf('school_year_id') + 1;
+    if (!col) return;
+    const nameCol = sheet.getName() === 'SchoolYears' ? headers.indexOf('school_year_name') + 1 : 0;
+    readSheetWithRows_(sheet.getName()).forEach(x => {
+      if (String(x.school_year_id) !== oldId) return;
+      sheet.getRange(x._row, col).setValue(newId);
+      if (nameCol) sheet.getRange(x._row, nameCol).setValue(newName);
+    });
+  });
+  invalidateV23WorkspaceCaches_(teacherId, '', true);
+  return { success: true, schoolYearId: newId, name: newName };
+}
+function deleteSchoolYearV1(teacherId, yearId) {
+  yearId = String(yearId);
+  const used = readSheet('Classes').filter(c => String(c.school_year_id) === yearId);
+  if (used.some(c => isTrue_(c.is_active))) throw new Error('這個學年度還有班級，請先刪除班級。');
+  if (used.length) throw new Error('「最近刪除」裡還有這個學年度的班級，保留學年度才能還原。');
+  const rows = readSheetWithRows_('SchoolYears');
+  if (rows.length < 2) throw new Error('至少要保留一個學年度。');
+  const row = rows.find(y => String(y.school_year_id) === yearId);
+  if (row) getSS_().getSheetByName('SchoolYears').deleteRow(row._row);
+  invalidateV23WorkspaceCaches_(teacherId, '', true);
+  return { success: true };
+}
+
+return {readSheet,getSystemBootstrap,createTeacherProfile,initializeClass,getClassStatistics,getClassDeletePreview,deleteClassAndData,resetTeacherWorkspace,getInitialData,repairClassSeatLinksBySeatNumber,getClassBundleV24,getClassBundle,getInitialCoreData,getReferenceData,getFirstRunDataFast,getStartupDataFast,addStudentToClass,deactivateStudentFromClass,updateClassBoardWidth,deactivateClassGroup,renameClassGroup,getClassGroupNamesV2532,addClassGroupsBatchV2532,addClassGroup,bulkAddStudentsToClass,getGroupingRestrictions,addGroupingRestriction,removeGroupingRestriction,getClassRoster,saveSeatLayout,updateClassSeatLock,updateClassSeatSize,updateClassSeatDisplaySettings,updateClassSeatGroupSync,saveSeatPositionsFast,saveSeatTemplateFast,saveSeatChangesFast,saveSeatSwapFast,undoLastSeatSwap,createSchoolYearV23,createClassV23,bulkAddStudentsToClassV23,updateClassColorV25,getClassDeletePreviewV25,trashClassV25,getRecentlyDeletedClassesV25,restoreClassV25,permanentlyDeleteClassesV25,permanentlyDeleteClassV25,createClassesBatchV24,createSeatsForClassV24,addEmptySeatV24,deleteEmptySeatsV24,saveAssessmentItemV23,deactivateAssessmentItemV23,createClassExport,createManualSystemBackup,listManualSystemBackups,restoreManualSystemBackup,getLessonCloseoutMeta,getLessonCloseoutState,saveLessonCloseoutNotes,completeLessonCloseout,reopenLessonCloseout,getLessonState,saveScoreBatch,saveStudentScoreEvent,saveGroupScoreEvent,saveClassroomBatch,saveAttendanceBatch,saveAttendanceStatus,markAllPresent,saveEquipmentBatch,markEquipmentPresentForClass,getAssessmentState,getAssessmentMakeupQueue,saveAssessmentBatch,transferGroupScoresToIndividuals,undoLastGroupTransfer,saveSeatSwapBatchV2534,getSeatSwapHistoryV2535,getSystemBootstrapV2537,deleteEmptyTeacherWorkspaceV2537,saveClassEquipmentConfigV2538,removeScoreEvents,renamePencilBox,renameTeacherWorkspaceV1,renameSchoolYearV1,deleteSchoolYearV1};
 })();
 </script>
 <script>
@@ -10427,7 +10479,7 @@ function openClass(classId){
   document.getElementById('lessonTitle').textContent=classDisplayNameV23(c)+(material?`｜${material}`:'');
   document.getElementById('lessonMeta').textContent='正在讀取學生與座位…';
   document.getElementById('classInfo').innerHTML='<div class="sub">班級資料讀取中…</div>';
-  document.getElementById('lessonDate').value=getTodayText();document.getElementById('lessonPeriod').value='1';lastLessonDate=getTodayText();lastLessonPeriod='1';
+  document.getElementById('lessonDate').value=getTodayText();const p_=window.autoPeriodV1&&window.autoPeriodV1()||'1';document.getElementById('lessonPeriod').value=p_;lastLessonDate=getTodayText();lastLessonPeriod=p_;
   document.getElementById('seatGrid').className='classroom-loading';document.getElementById('seatGrid').innerHTML='正在載入學生與座位…';
   showPage('lesson');
 
@@ -15719,7 +15771,7 @@ body.ls2.ls2-tools .class-tool-card button.primary-action:disabled{opacity:.5;ba
 body.as2{background:#f6f5f2!important;overflow:hidden}
 body.as2 .topbar,body.as2 #ldBtn{display:none!important}
 body.as2 #assessment.page.active{display:block!important;position:fixed;inset:0;margin:0!important;max-width:none!important;padding:0!important;background:#f6f5f2}
-body.as2 #assessment.page>:not(#as2){display:none!important}
+body.as2 #assessment.page>:not(#as2):not(.as2-nav){display:none!important}
 body.as2 #as2{display:flex;flex-direction:column;gap:6px;height:100%;box-sizing:border-box;padding:8px 12px;overflow:auto}
 .as2-head{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none}
 .as2-head .btn,.as2-head select,.as2-head input{border-radius:99px;height:38px;min-height:38px;margin:0;width:auto;font-size:14px;padding:4px 12px;white-space:nowrap}
@@ -15814,6 +15866,25 @@ body.st2 #ldBtn{display:none!important}
 #cwHost .simple-modal-actions{justify-content:flex-end}
 #cwHost .simple-modal-actions .btn{flex:none;min-width:160px}
 @media (max-width:760px){#cwHost .cw-cols{grid-template-columns:1fr}}
+
+.build-badge{display:none!important}
+body.as2 #assessment.page>.lesson-tool-nav{display:grid!important;position:fixed!important;left:12px;right:12px;bottom:8px;top:auto!important;height:auto!important;width:auto!important;max-width:none!important;margin:0!important;z-index:30;grid-template-columns:repeat(7,1fr)!important;gap:4px;background:#fff;border-radius:18px;padding:6px;box-shadow:0 4px 18px #0002}
+body.as2 #assessment.page>.lesson-tool-nav button{border:0!important;border-radius:13px!important;background:none;color:#56606e;font-size:15px;min-height:46px;box-shadow:none;white-space:nowrap;padding:2px;margin:0}
+body.as2 #assessment.page>.lesson-tool-nav button.active{background:#2f4a6d!important;color:#fff!important}
+body.as2 #as2{padding-bottom:76px}
+.pt-btn{padding:4px 10px!important;margin:0 0 0 4px}
+.pt-back{position:fixed;inset:0;background:#0006;z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px}
+.pt-box{background:#fff;border-radius:18px;padding:16px 20px;width:min(360px,100%);max-height:92vh;overflow:auto;box-sizing:border-box}
+.pt-box h3{margin:0 0 8px}
+.pt-auto{display:block;margin-bottom:8px;font-weight:700}
+.pt-box .pt-auto input{width:auto}
+.pt-row{display:flex;align-items:center;gap:6px;margin:4px 0}
+.pt-row b{width:52px}
+.pt-box .pt-row input{flex:1;width:auto;min-width:0;margin:0;padding:6px}
+.pt-note{font-size:13px;color:#666;margin-top:8px}
+.pt-msg{color:#b00;font-size:14px;min-height:18px}
+.pt-acts{display:flex;justify-content:flex-end;gap:8px}
+#manageTeacherName+.mini-btn{font-size:12px;padding:2px 10px;margin-left:8px;min-height:28px}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -16365,7 +16436,7 @@ function asSync(){
   const on=page.classList.contains('active');
   document.body.classList.toggle('as2',on);
   if(on!==asOn){asOn=on;if(on){asBack.before(asBackMark);asHead.prepend(asBack);asPresets=asMenu=false}else{asBackMark.replaceWith(asBack);if(lesson.classList.contains('active'))row.prepend(asBack)}}
-  if(on)asLater();
+  if(on){navToAssessment();asLater()}else navToLesson();
 }
 const nav=lesson.querySelector('.lesson-tool-nav');
 const navBtn=btn('⭐ 評量','',()=>{
@@ -16384,6 +16455,35 @@ const navBtn=btn('⭐ 評量','',()=>{
   })();
 });
 navBtn.id='asNavBtn';nav.append(navBtn);
+/* 評量頁保留下方功能列 */
+const navMark=document.createComment('as-nav');
+function navToAssessment(){
+  if(nav.parentNode===page)return;
+  nav.before(navMark);page.append(nav);nav.classList.add('as2-nav');
+  [...nav.children].forEach(b=>{b.dataset.was=b.classList.contains('active')?'1':'';b.classList.toggle('active',b===navBtn)});
+}
+function navToLesson(){
+  if(nav.parentNode!==page)return;
+  navMark.replaceWith(nav);nav.classList.remove('as2-nav');
+  [...nav.children].forEach(b=>b.classList.toggle('active',!!b.dataset.was));
+}
+nav.addEventListener('click',e=>{
+  if(currentPage!=='assessment')return;
+  const b=e.target.closest('button');e.stopImmediatePropagation();e.preventDefault();
+  if(!b||b===navBtn)return;
+  let tries=0;
+  (function go(){ /* 評量存好再切換 */
+    if(assessmentSaving||Object.keys(pendingAssessments).length){
+      if(!assessmentSaving)flushAssessmentBatch();
+      if(tries++<40){setTimeout(go,250);return}
+      alert('評量還沒儲存完成，請稍候再試一次。');return;
+    }
+    const cid=assessmentClassId();window.__fromLesson=false;navToLesson();
+    if(cid&&String(cid)!==String(currentClassId)){currentClassId=cid;openClass(cid)}
+    else showPage('lesson');
+    setTimeout(()=>b.click(),60);
+  })();
+},true);
 const oldBack=asBack.onclick;
 asBack.onclick=function(){
   if(currentPage==='assessment'){
@@ -16459,6 +16559,109 @@ renderManageV24=wrapAfter(renderManageV24,()=>{
 });
 new MutationObserver(()=>{if(!managePage.classList.contains('active')&&inline())closeForm()}).observe(managePage,{attributes:true,attributeFilter:['class']});
 asSync();
+/* ===== 節次依時間自動切換 ===== */
+const PT_KEY='classroom_period_times_v1';
+const PT_DEFAULT=[['08:40','09:20'],['09:30','10:10'],['10:30','11:10'],['11:20','12:00'],['13:30','14:10'],['14:20','15:00'],['15:20','16:00'],['16:10','16:50']];
+let ptMem=null,ptManual=false;
+function ptRead(){
+  if(ptMem)return ptMem;
+  try{ptMem=JSON.parse(localStorage.getItem(PT_KEY))}catch(e){}
+  return ptMem||(ptMem={auto:false,times:PT_DEFAULT.map(x=>x.slice())});
+}
+const ptMin=t=>{const [h,m]=String(t).split(':').map(Number);return h*60+m};
+/* 下一節開始前 10 分鐘才換到下一節 */
+window.autoPeriodV1=function(){
+  ptManual=false;const c=ptRead();if(!c.auto)return '';
+  return ptNow();
+};
+function ptNow(){
+  const d=new Date(),now=d.getHours()*60+d.getMinutes();let p=1;
+  ptRead().times.forEach(([s],i)=>{if(s&&now>=ptMin(s)-10)p=i+1});
+  return String(p);
+}
+function ptSet(sel,value){
+  if(sel.value===value)return;
+  sel.value=value;sel.dispatchEvent(new Event('change',{bubbles:true}));
+}
+$('lessonPeriod').addEventListener('change',e=>{if(e.isTrusted)ptManual=true});
+setInterval(()=>{
+  if(!ptRead().auto||ptManual||currentPage!=='lesson'||$('lessonDate').value!==getTodayText())return;
+  if(hasPendingData()||batchSaving||hasCriticalPendingWrites())return;
+  ptSet($('lessonPeriod'),ptNow());
+},20000);
+document.querySelectorAll('[data-go="assessment"]').forEach(b=>b.addEventListener('click',()=>{
+  if(ptRead().auto)setTimeout(()=>{if($('assessmentDate').value===getTodayText())ptSet($('assessmentPeriod'),ptNow())},0);
+}));
+function ptDialog(){
+  const c=ptRead(),back=mk('div','pt-back'),box=mk('div','pt-box');back.append(box);
+  box.append(mk('h3','','節次時間'));
+  const lab=mk('label','pt-auto'),chk=document.createElement('input');chk.type='checkbox';chk.checked=true;
+  lab.append(chk,document.createTextNode(' 依時間自動選節次'));box.append(lab);
+  const inputs=c.times.map(([s,e],i)=>{
+    const r=mk('div','pt-row'),a=document.createElement('input'),z=document.createElement('input');
+    a.type=z.type='time';a.value=s;z.value=e;r.append(mk('b','',`第${i+1}節`),a,mk('span','','～'),z);box.append(r);return [a,z];
+  });
+  box.append(mk('div','pt-note','下一節開始前 10 分鐘換到下一節。沒有上的節次可以清空。上課中仍可自己改節次。'));
+  const msg=mk('div','pt-msg');box.append(msg);
+  const acts=mk('div','pt-acts');
+  acts.append(btn('取消','btn',()=>back.remove()),btn('儲存','btn primary',()=>{
+    const times=inputs.map(([a,z])=>[a.value,z.value]);
+    let last=-1;
+    for(const [s,e] of times){
+      if(!s)continue;
+      if(ptMin(s)<=last||(e&&ptMin(e)<=ptMin(s))){msg.textContent='時間要由早到晚排列，結束要比開始晚。';return}
+      last=ptMin(s);
+    }
+    ptMem={auto:chk.checked,times};
+    try{localStorage.setItem(PT_KEY,JSON.stringify(ptMem))}catch(e){}
+    ptManual=false;back.remove();
+    const lessonOn=currentPage==='lesson',sel=$(lessonOn?'lessonPeriod':'assessmentPeriod'),date=$(lessonOn?'lessonDate':'assessmentDate');
+    if(ptMem.auto&&date.value===getTodayText())ptSet(sel,ptNow());
+  }));
+  box.append(acts);document.body.append(back);
+}
+['lessonPeriod','assessmentPeriod'].forEach(id=>{
+  const b=btn('⏰','btn pt-btn',ptDialog);b.title='設定節次時間';$(id).after(b);
+});
+
+/* ===== 工作區改名、學年度修改／刪除 ===== */
+function svr(fn,args,ok){
+  google.script.run.withSuccessHandler(ok).withFailureHandler(err=>alert(err.message||String(err)))[fn](...args);
+}
+function refreshManage(){saveReadyWorkspaceSnapshotV253();renderManage();renderClasses()}
+const tName=$('manageTeacherName');
+const tEdit=btn('✎ 修改','btn mini-btn',()=>{
+  const t=activeTeacher();if(!t)return;
+  const name=(prompt('工作區名稱',t.teacher_name)||'').trim();
+  if(!name||name===t.teacher_name)return;
+  const old=t.teacher_name;
+  svr('renameTeacherWorkspaceV1',[ACTIVE_TEACHER_ID,name],()=>{
+    [...(SYSTEM_BOOT?.teachers||[]),...(DATA.teachers||[]),t].forEach(x=>{if(String(x.teacher_id)===String(ACTIVE_TEACHER_ID))x.teacher_name=name});
+    DATA.classes.forEach(c=>{if(c.subject_teacher===old)c.subject_teacher=name});
+    populateWorkspaceSelect();refreshManage();
+  });
+});
+tName.after(tEdit);
+const ySel=$('manageYearV24Select');
+const yEdit=btn('✎ 修改','btn',()=>{
+  const id=ySel.value;if(!id)return;
+  const old=schoolYearNameV23(id),name=(prompt('把這個學年度改成',old)||'').trim();
+  if(!name||name===old)return;
+  svr('renameSchoolYearV1',[ACTIVE_TEACHER_ID,id,name],r=>{
+    DATA.schoolYears.forEach(y=>{if(String(y.school_year_id)===id){y.school_year_id=r.schoolYearId;y.school_year_name=r.name}});
+    DATA.classes.forEach(c=>{if(String(c.school_year_id)===id)c.school_year_id=r.schoolYearId});
+    ySel.options[ySel.selectedIndex].value=r.schoolYearId;refreshManage();
+  });
+});
+const yDel=btn('🗑 刪除','btn',()=>{
+  const id=ySel.value;if(!id)return;
+  if(!confirm(`確定要刪除 ${schoolYearNameV23(id)}學年度嗎？`))return;
+  svr('deleteSchoolYearV1',[ACTIVE_TEACHER_ID,id],()=>{
+    DATA.schoolYears=DATA.schoolYears.filter(y=>String(y.school_year_id)!==id);
+    ySel.innerHTML='';refreshManage();
+  });
+});
+ySel.after(yEdit,yDel);
 })();
 /* ===== 紀錄統計：每個分頁不同的合計欄位與顏色 ===== */
 (function(){
