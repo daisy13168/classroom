@@ -15721,6 +15721,15 @@ body.as2 #as2 .ls2-groups{flex:1 1 0;min-height:300px}
 .ls2-chips button.mode:first-of-type{margin-left:14px}
 .ls2-chips button.as2-level{font-weight:700;padding:8px 20px;font-size:17px}
 .as2-queue{max-height:80px;overflow:auto}
+body.ls2 #lesson .lesson-tool-nav{grid-template-columns:repeat(7,1fr)!important}
+body.ls2 #lesson .lesson-tool-nav button{font-size:15px!important;white-space:nowrap;padding-left:2px;padding-right:2px}
+.as2-menu{flex:none;background:#fff;border-radius:18px;box-shadow:0 4px 18px #0003;padding:10px 14px;display:flex;flex-direction:column;gap:8px;max-height:45vh;overflow:auto}
+.as2-menurow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.as2-menurow b{width:44px;font-size:15px;color:#56606e}
+.as2-menurow button{border:0;border-radius:99px;background:#f1efea;font-size:16px;padding:8px 18px;cursor:pointer;color:#333}
+.as2-menurow button.on{background:#2f4a6d;color:#fff;font-weight:700}
+.as2-menurow button.plain{background:#fff;border:1.5px solid #bbb;font-size:14px}
+.as2-key{align-self:center;border-radius:99px;padding:4px 14px;font-size:15px;font-weight:700}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -16141,7 +16150,7 @@ const asTitle=mk('b','as2-title','形成性評量');
 asHead.append(asTitle,$('assessmentClass'),$('assessmentDate'),$('assessmentPeriod'),$('assessmentSaveStatus'));
 const asUndoBtn=btn('↶ 復原','btn',asUndo),asSaveBtn=btn('💾 儲存','btn',()=>$('assessmentSaveBtn').click());
 asHead.append(asSaveBtn,asUndoBtn);as.append(asHead);
-let asLevel=0,asUndoStack=[],asPresets=false,asOn=false,asArmed=false,asTimer,asQueued=false,asBusy=false;
+let asMenu=false,asUndoStack=[],asPresets=false,asOn=false,asArmed=false,asTimer,asQueued=false,asBusy=false;
 const LV={2:['#2b7d4b','#bb4a55'],3:['#2b7d4b','#a86b00','#bb4a55'],4:['#2b7d4b','#2f62c4','#a86b00','#bb4a55'],5:['#2b7d4b','#2a8c8c','#2f62c4','#a86b00','#bb4a55']};
 const LVBG={'#2b7d4b':'#d9f0e0','#2a8c8c':'#d6efef','#2f62c4':'#dbe7fb','#a86b00':'#ffecb8','#bb4a55':'#f9d9dc'};
 const PRESETS={'直笛':['運指','運舌與氣息','節奏','音色'],'歌唱':['音準','節奏','咬字與表情'],'欣賞':['聆聽回應','分享表達'],'合奏':['合作','跟上速度']};
@@ -16164,7 +16173,8 @@ async function asAddPreset(group){
   asRender();
 }
 function asPick(id){
-  if($('assessmentItem').value===id)return;
+  asMenu=false;if($('assessmentItem').value===id){asRender();return}
+  if(assessmentSaving||Object.keys(pendingAssessments).length){flushAssessmentBatch();setTimeout(()=>asPick(id),300);return} /* 存完再換項目 */
   $('assessmentItem').value=id;assessmentControlChanged.call($('assessmentItem'));asRender();
 }
 function asApply(ids,level){
@@ -16193,7 +16203,7 @@ function asCard(seat,cid,color,levels){
   c.classList.add('tap');
   if(String(focusedAssessmentStudentId||'')===String(id)&&makeup)c.classList.add('picked');
   /* 再點一次同一等級＝取消 */
-  c.onclick=()=>{if(asLevel)asApply([id],val===asLevel?0:asLevel)};
+  c.onclick=()=>{if(levels.length)asApply([id],i<0?levels[0].level:(levels[i+1]?.level||0))};
   return c;
 }
 function asRender(){
@@ -16201,17 +16211,28 @@ function asRender(){
   const scroll=as.scrollTop;while(asHead.nextSibling)asHead.nextSibling.remove();
   const cid=assessmentClassId();if(!cid){as.append(mk('div','ls2-hint','請先到班級管理建立班級。'));return}
   const item=getSelectedAssessmentItem(),levels=item?assessmentScaleLevelsV23(item):[];
-  if(!levels.some(x=>x.level===asLevel))asLevel=(levels[levels.length>2?1:0]||{}).level||0;
   asUndoBtn.disabled=!asUndoStack.length;asSaveBtn.style.display=item?'':'none';
 
-  const itemRow=mk('div','ls2-chips as2-items');itemRow.append(mk('span','ls2-label','項目'));
-  [...$('assessmentItem').options].forEach(o=>itemRow.append(btn(o.textContent,o.value===$('assessmentItem').value?'on':'',()=>asPick(o.value))));
-  itemRow.append(btn('＋ 常用項目','plain',()=>{asPresets=!asPresets;asRender()}),
-    btn('⚙ 管理項目','',()=>{window.__fromAssessment=true;renderAssessmentSettingsV23();showPage('assessmentSettings')}));
-  ['normal','makeup'].forEach((m,i)=>itemRow.append(btn(i?'補評量'+(assessmentMakeupQueue.length?' '+assessmentMakeupQueue.length:''):'評量中',
+  /* 上方一列：項目收在按鈕裡，點開才出現 */
+  const row=mk('div','ls2-chips as2-items');
+  if(item)row.append(btn(`項目：${item.item_name} ${asMenu?'▴':'▾'}`,'on as2-pick',()=>{asMenu=!asMenu;asPresets=false;asRender()}));
+  ['normal','makeup'].forEach((m,i)=>row.append(btn(i?'補評量'+(assessmentMakeupQueue.length?' '+assessmentMakeupQueue.length:''):'評量中',
     'mode'+(assessmentEntryMode===m?' on':''),()=>{setAssessmentEntryMode(m);asRender()})));
-  as.append(itemRow);
-  if(asPresets||!item){
+  as.append(row);
+  if(asMenu&&item){
+    const menu=mk('div','as2-menu'),by={};
+    [...$('assessmentItem').options].forEach(o=>{const [a,b]=o.textContent.split('｜');const k=b?a:'其他';(by[k]=by[k]||[]).push([o.value,b||a])});
+    Object.keys(by).forEach(k=>{
+      const line=mk('div','as2-menurow');line.append(mk('b','',k));
+      by[k].forEach(([v,t])=>line.append(btn(t,v===$('assessmentItem').value?'on':'',()=>asPick(v))));
+      menu.append(line);
+    });
+    const line=mk('div','as2-menurow');
+    line.append(btn('＋ 常用項目','plain',()=>{asPresets=!asPresets;asRender()}),
+      btn('⚙ 管理項目','plain',()=>{asMenu=false;window.__fromAssessment=true;renderAssessmentSettingsV23();showPage('assessmentSettings')}));
+    menu.append(line);as.append(menu);
+  }
+  if((asMenu&&asPresets)||!item){
     const p=mk('div','ls2-chips as2-presets');p.append(mk('span','ls2-label',item?'加入常用項目：':'還沒有評量項目，點一下就建立：'));
     Object.keys(PRESETS).forEach(k=>p.append(btn(`${k}（${PRESETS[k].length} 項）`,'reset',()=>asAddPreset(k))));
     as.append(p);
@@ -16240,18 +16261,17 @@ function asRender(){
   }
   const count={},pending=assessmentPendingStudents();
   assessmentStudents().forEach(s=>{const v=Number(localEvals[s.student_id]||0);if(v)count[v]=(count[v]||0)+1});
-  const bar=mk('div','ls2-chips');bar.append(mk('span','ls2-label','先選等級，再點學生'));
+  const bar=mk('div','ls2-chips');bar.append(mk('span','ls2-label','點學生換等級：'));
   levels.forEach((x,i)=>{
-    const fg=LV[levels.length][i],on=x.level===asLevel;
-    const b=btn(`${x.label}　${count[x.level]||0}`,'as2-level',()=>{asLevel=x.level;asRender()});
-    b.style.color=on?'#fff':fg;b.style.background=on?fg:LVBG[fg];bar.append(b);
+    const fg=LV[levels.length][i],tag=mk('span','as2-key',`${x.label} ${count[x.level]||0}`);
+    tag.style.color=fg;tag.style.background=LVBG[fg];bar.append(tag);
   });
   if(!makeup){
-    const label=levels.find(x=>x.level===asLevel)?.label;
-    const all=btn(asArmed?'再按一次確認':`未評的 ${pending.length} 人全給「${label}」`,'reset',()=>{
+    const base=levels.find(x=>x.label==='達成')||levels[levels.length>2?1:0];
+    const all=btn(asArmed?'再按一次確認':`沒評的 ${pending.length} 人全給「${base.label}」`,'reset',()=>{
       clearTimeout(asTimer);
       if(!asArmed){asArmed=true;asTimer=setTimeout(()=>{asArmed=false;asRender()},3000);asRender();return}
-      asArmed=false;asApply(assessmentPendingStudents().map(s=>s.student_id),asLevel);
+      asArmed=false;asApply(assessmentPendingStudents().map(s=>s.student_id),base.level);
     });
     all.disabled=!pending.length;bar.append(all);
   }
@@ -16260,9 +16280,35 @@ function asRender(){
 function asSync(){
   const on=page.classList.contains('active');
   document.body.classList.toggle('as2',on);
-  if(on!==asOn){asOn=on;if(on){asBack.before(asBackMark);asHead.prepend(asBack);asPresets=false}else asBackMark.replaceWith(asBack)}
+  if(on!==asOn){asOn=on;if(on){asBack.before(asBackMark);asHead.prepend(asBack);asPresets=asMenu=false}else{asBackMark.replaceWith(asBack);if(lesson.classList.contains('active'))row.prepend(asBack)}}
   if(on)asLater();
 }
+const nav=lesson.querySelector('.lesson-tool-nav');
+const navBtn=btn('⭐ 評量','',()=>{
+  const date=$('lessonDate').value,period=$('lessonPeriod').value;
+  clearTimeout(saveTimer);
+  let tries=0;
+  (function go(){ /* 先把點名等紀錄存好，評量頁才知道誰請假 */
+    if(hasPendingData()){
+      if(!batchSaving)flushUnifiedBatch();
+      if(tries++<40){setTimeout(go,250);return}
+      alert('課堂紀錄還沒儲存完成，請稍候再試一次。');return;
+    }
+    window.__fromLesson=true;
+    $('assessmentDate').value=date;$('assessmentPeriod').value=period;
+    showPage('assessment');renderAssessment();
+  })();
+});
+navBtn.id='asNavBtn';nav.append(navBtn);
+const oldBack=asBack.onclick;
+asBack.onclick=function(){
+  if(currentPage==='assessment'){
+    if(assessmentSaving||Object.keys(pendingAssessments).length){flushAssessmentBatch();setTimeout(()=>asBack.onclick(),400);return}
+    if(window.__fromLesson){window.__fromLesson=false;showPage('lesson');return}
+  }
+  oldBack.apply(this,arguments);
+};
+document.querySelectorAll('[data-go="assessment"]').forEach(b=>b.addEventListener('click',()=>{window.__fromLesson=false}));
 new MutationObserver(asSync).observe(page,{attributes:true,attributeFilter:['class']});
 renderAssessmentSeats=wrapAfter(renderAssessmentSeats,asLater);
 loadAssessmentState=(load=>function(){
