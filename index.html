@@ -15795,6 +15795,25 @@ body.st2 #ldBtn{display:none!important}
   body.st2 .stats-table.wide th,body.st2 .stats-table.wide td{white-space:normal;font-size:10px!important;padding:2px 3px!important}
   body.st2 .stats-table.wide .lv-chip{font-size:9px;padding:0 4px}
 }
+/* 班級管理：內嵌建立班級 */
+#cwHost{margin:10px 0;padding:18px 20px}
+#cwHost .class-wizard-v23-card{position:static;width:auto;max-width:none;max-height:none;overflow:visible;box-shadow:none;padding:0;border:0;transform:none}
+#cwHost .simple-modal-close{display:none}
+#cwHost h3{margin:0 0 10px;font-size:20px}
+.class-wizard-v23-card .cw-cols{display:grid;grid-template-columns:1fr;gap:12px}
+#cwHost .cw-cols{grid-template-columns:1fr 1fr;gap:24px}
+#cwHost .class-wizard-grid{grid-template-columns:1fr!important}
+#cwHost .class-wizard-grid input{font-size:17px;min-height:42px}
+.class-wizard-v23-card .cw-source-option,.class-wizard-v23-card .simple-help,.class-wizard-v23-card>.cw-source-title{display:none!important}
+.class-wizard-v23-card .cw-right textarea{width:100%;box-sizing:border-box;min-height:120px!important;max-height:220px;overflow:auto!important;font-size:16px}
+.cw-right .cw-source-title{margin-top:0}
+.cw-count{display:flex;align-items:center;gap:8px;font-size:14px;color:#56606e;margin-top:8px}
+.cw-count input{width:90px;margin:0}
+.cw-promo{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px}
+.cw-promo input{width:18px;height:18px;margin:0}
+#cwHost .simple-modal-actions{justify-content:flex-end}
+#cwHost .simple-modal-actions .btn{flex:none;min-width:160px}
+@media (max-width:760px){#cwHost .cw-cols{grid-template-columns:1fr}}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -16386,6 +16405,59 @@ asBackBtn.onclick=function(){
   if(window.__fromAssessment){window.__fromAssessment=false;showPage('assessment');renderAssessment()}
   else asOldBack.apply(this,arguments);
 };
+
+/* ===== 班級管理：建立班級直接做在頁面上 ===== */
+const wizModal=$('classWizardV23'),wizCard=wizModal.querySelector('.class-wizard-v23-card'),managePage=$('manage');
+const host=mk('div','card');host.id='cwHost';host.style.display='none';
+$('manageClassGridV24').before(host);
+const names=mk('div','cw-left'),roster=mk('div','cw-right'),cols=mk('div','cw-cols');cols.append(names,roster);
+wizCard.querySelector('h3').after(cols);
+names.append(wizCard.querySelector('.class-wizard-grid'));
+const radio=v=>wizCard.querySelector(`input[name="cwSource"][value="${v}"]`);
+const paste=$('cwBatchInput'),countRow=mk('div','cw-count');
+const num=mk('input');num.type='number';num.min=1;num.max=60;num.placeholder='人數';num.id='cwCountInput';
+countRow.append(mk('span','','沒有名單？填人數自動編座號'),num);
+const promo=mk('label','cw-promo');const promoCheck=mk('input');promoCheck.type='checkbox';
+promo.append(promoCheck,document.createTextNode('沿用上一學年度的班級名單'));
+roster.append(mk('div','cw-source-title','學生名單（可以先不填）'),paste,$('cwBatchPreview'),countRow,promo,$('cwPromoteBox'));
+const source=v=>{radio(v).checked=true;updateClassWizardSourceV23()};
+const typedSource=()=>paste.value.trim()?'batch':'blank';
+paste.addEventListener('input',()=>{promoCheck.checked=false;source(typedSource())});
+paste.placeholder='一行一位，直接貼上\n王小明\n李小華';
+num.oninput=()=>{
+  const n=Math.min(60,Math.max(0,Math.floor(Number(num.value)||0)));
+  paste.value=Array.from({length:n},(_,i)=>`${String(i+1).padStart(2,'0')} ${i+1}`).join('\n');
+  paste.dispatchEvent(new Event('input',{bubbles:true}));
+};
+promoCheck.onchange=()=>source(promoCheck.checked?'promote':typedSource());
+const classCount=()=>allActiveClassesV23().filter(c=>String(c.school_year_id)===String($('manageYearV24Select').value)).length;
+const inline=()=>host.contains(wizCard);
+function closeForm(){host.style.display='none';if(inline())wizModal.appendChild(wizCard);$('manageV24Empty').style.display=classCount()?'none':'block'}
+function showForm(focus){
+  host.appendChild(wizCard);host.style.display='block';$('manageV24Empty').style.display='none';
+  if(focus){host.scrollIntoView({block:'nearest'});$('cwName').focus()}
+}
+function resetExtras(){num.value='';promoCheck.checked=false;promo.style.display=radio('promote').disabled?'none':''}
+const openWizard=populateClassWizardV23;
+const prepareWizard=(context,year)=>{openWizard(context,year||schoolYearNumV23($('manageYearV24Select').value)||'');closeSimpleModal('classWizardV23');resetExtras()};
+populateClassWizardV23=function(context,year){
+  if(managePage.classList.contains('active')){prepareWizard(context,year);showForm(true)}
+  else{if(inline())wizModal.appendChild(wizCard);openWizard(context,year);resetExtras()}
+};
+for(const id of ['classWizardClose','cwCancelBtn'])$(id).addEventListener('click',closeForm);
+$('cwCreateBtn').addEventListener('click',()=>setTimeout(()=>{if(inline()&&!$('cwStatus').textContent)closeForm()},0));
+/* 這個學年度還沒有班級時，表單直接打開 */
+let formYear='';
+renderManageV24=wrapAfter(renderManageV24,()=>{
+  const year=String($('manageYearV24Select').value);
+  if(!ACTIVE_TEACHER_ID){closeForm();return}
+  if(inline()){
+    $('manageV24Empty').style.display='none';
+    if(year!==formYear){if(classCount())closeForm();else $('cwYear').value=schoolYearNumV23(year)||''}
+  }else if(!classCount()){prepareWizard('normal');showForm(false)}
+  formYear=year;
+});
+new MutationObserver(()=>{if(!managePage.classList.contains('active')&&inline())closeForm()}).observe(managePage,{attributes:true,attributeFilter:['class']});
 asSync();
 })();
 /* ===== 紀錄統計：每個分頁不同的合計欄位與顏色 ===== */
