@@ -2979,7 +2979,7 @@
             <div class="seat-mode-switch"><button class="btn" data-v24-seat-mode="layout">桌位排列</button><button class="btn active" data-v24-seat-mode="students">學生入座</button></div>
             <h3>學生入座</h3>
             <button id="editorStudentModeBtn" class="editor-mode-btn" style="display:none">學生入座</button>
-            <div class="student-bulk-actions"><button class="btn" id="toggleStudentMultiBtn">多選學生</button></div>
+            <div class="student-bulk-actions"><button class="btn" id="toggleStudentMultiBtn">多選學生</button><button class="btn" id="selectAllStudentsBtn">全部選取</button></div>
             <div id="editorSelectedStudentsInfo" class="student-bulk-status">未選取學生</div>
             <div id="editorRosterState" class="editor-roster-state"></div>
             <div id="editorStudentPool" class="student-pool"></div>
@@ -13598,8 +13598,9 @@ function renderEditorStudentPool(){
     b.title=assigned.has(id)?'已入座':'尚未入座';
 
     b.onclick=()=>{
-      if(!editorStudentMulti)return;
-      if(editorSelectedStudentIds.has(id))editorSelectedStudentIds.delete(id);else editorSelectedStudentIds.add(id);
+      const had=editorSelectedStudentIds.has(id);
+      if(!editorStudentMulti)editorSelectedStudentIds.clear();
+      if(had)editorSelectedStudentIds.delete(id);else editorSelectedStudentIds.add(id);
       renderEditorStudentPool();
     };
     b.ondragstart=ev=>{
@@ -15626,6 +15627,31 @@ body.ls2 #lesson .lesson-summary-row input[type=date]{width:136px}
 .ls2-all{padding-left:10px}.ls2-all button{min-width:42px}
 /* 小組分數直接算到個人，不需要「歸入」 */
 #lesson .transfer-area{display:none!important}
+/* 整班座位、假別／物品按鈕都放在同一頁，不用往下捲 */
+body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-main{overflow:hidden!important;min-height:0!important}
+#ls2{gap:6px;min-height:0;overflow:hidden}
+.ls2-groups{flex:1 1 0;min-height:0;grid-auto-rows:minmax(0,1fr);gap:8px}
+.ls2-group{min-height:0;padding:5px;gap:4px}
+.ls2-head{min-height:26px;flex:none}
+.ls2-head .ls2-gap{margin-left:auto}
+.ls2-head button{height:26px}
+.ls2-seatgrid{flex:1 1 0;min-height:0;grid-auto-rows:minmax(0,1fr);gap:4px}
+.ls2-card{container-type:size;min-height:0;overflow:hidden;padding:2px 4px 3px;gap:0;justify-content:space-evenly;border-radius:11px}
+.ls2-top{min-height:0;line-height:1}
+.ls2-num{font-size:min(17px,20cqh)}
+.ls2-tag{font-size:min(13px,17cqh);line-height:1.45}
+.ls2-score{font-size:min(16px,18cqh)}
+.ls2-name{font-size:min(30px,27cqw,34cqh);line-height:1.15}
+.ls2-btns{min-height:0}
+.ls2-btns.none{display:none}
+.ls2-btns button{height:min(32px,30cqh);font-size:min(21px,24cqh)}
+.ls2-mark{font-size:min(22px,24cqh);line-height:1.15}
+.st-exempt .ls2-mark{font-size:min(18px,20cqh)}
+.ls2-board{height:20px;line-height:20px;font-size:12px}
+.ls2-chips{gap:6px}
+.ls2-chips button{font-size:15px;padding:6px 15px}
+.ls2-chips button.item{padding:4px 20px}
+.ls2-missing{font-size:14px;line-height:1.3}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -15727,6 +15753,7 @@ function card(seat,classId,mode,color){
   const foot=mk('div','ls2-btns');
   if(mode==='score'&&!excluded)foot.append(btn('＋','p',()=>addStudentScore(id,1)),btn('−','m',()=>addStudentScore(id,-1)));
   c.append(foot);
+  if(mode==='attendance'||(mode==='equipment'&&!foot.childElementCount&&!excluded&&equipmentStatus(id,selectedEquipmentTypeId)!=='missing'))foot.classList.add('none');
   if(mode==='equipment'){
     const eq=selectedItem();
     if(excluded){c.classList.add('st-exempt');foot.append(mk('span','ls2-mark','免檢查'))}
@@ -15770,8 +15797,7 @@ function render(mode){
       const head=mk('div','ls2-head');head.append(mk('span','',classGroupNameV2531(classId,info.g)));
       const group=formal.find(f=>Number(f.group_order)===info.g);
       if(group&&mode==='score'){
-        const n=Number(localGroupScores[String(group.group_id)]||0);
-        head.append(mk('em','',scoreText(n)),btn('＋','',()=>addGroupScore(group,1)),btn('−','',()=>addGroupScore(group,-1)));
+        head.append(mk('i','ls2-gap'),btn('＋','',()=>addGroupScore(group,1)),btn('−','',()=>addGroupScore(group,-1)));
       }
       panel.append(head);
     }
@@ -15864,6 +15890,21 @@ function twoTap(button,label,nothing,run){
     timer=setTimeout(()=>{armed=false;show(label)},3000);
   };
 }
+/* 班級設定：全部選取學生；6人桌型補足 36 張桌子 */
+$('selectAllStudentsBtn').onclick=()=>{
+  const seated=new Set(editorSeats().map(s=>String(s.student_id||'')).filter(Boolean));
+  const all=editorStudents().slice().sort((a,b)=>Number(a.seat_number)-Number(b.seat_number)).map(s=>String(s.student_id));
+  const waiting=all.filter(id=>!seated.has(id));
+  editorStudentMulti=true;editorSelectedStudentIds.clear();
+  (waiting.length?waiting:all).forEach(id=>editorSelectedStudentIds.add(id));
+  syncStudentMultiButtonV2538();renderEditorStudentPool();
+};
+const applyTemplate=applyEditorTemplate;
+applyEditorTemplate=type=>{
+  if(/^group6_/.test(type)&&!editorIsLocked()&&editorSeats().length&&!V24_SEAT_INIT_PENDING.has(editorClassId()))
+    for(let i=editorSeats().length;i<36;i++)addEmptySeatClientV24();
+  applyTemplate(type);
+};
 twoTap($('allPresentBtn'),'全部恢復出席',
   ()=>currentClassStudents().every(s=>attendanceStatus(s.student_id)==='present')&&'目前全班都是出席',resetAll);
 const equipBtn=$('allEquipmentPresentBtn'),restoreEquipment=equipBtn.onclick;
