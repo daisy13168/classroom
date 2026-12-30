@@ -15652,6 +15652,50 @@ body.ls2.ls2-seats #lesson.workbench-page.page>.workbench-layout>.workbench-main
 .ls2-chips button{font-size:15px;padding:6px 15px}
 .ls2-chips button.item{padding:4px 20px}
 .ls2-missing{font-size:14px;line-height:1.3}
+/* 更換座位／分組：同樣的大卡片，下方按鈕列 */
+.ls2-ci{display:none}
+.ls2-card.picked{outline:4px solid #2f4a6d;outline-offset:-4px;background:#dbe8fb}
+.ls2-card.empty.tap{justify-content:center}
+.ls2-move{font-size:min(14px,18cqh);color:#2f4a6d}
+.ls2-group.target{cursor:pointer}
+.ls2-hint{flex:none;text-align:center;font-size:15px;color:#2f4a6d;font-weight:700;line-height:1.3}
+.ls2-label{align-self:center;font-size:14px;color:#56606e;margin-left:6px}
+.ls2-chips button.num{padding:6px 12px}
+.ls2-chips button:disabled{opacity:.45;cursor:default}
+.ls2-chips button.status{background:none;box-shadow:none;font-size:13px;color:#2a8c74;padding:6px 4px}
+.ls2-chips button.status.bad{color:#b3261e;font-weight:700}
+.ls2-check{display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:99px;box-shadow:0 1px 4px #0002;padding:4px 14px;font-size:14px;margin:0}
+.ls2-check input{width:18px;height:18px;margin:0}
+.ls2-chips select{width:auto;margin:0;border-radius:99px;padding:4px 10px;font-size:14px}
+.ls2-close{display:none}
+body.ls2.ls2-more #lesson.workbench-page.page>.workbench-layout>.workbench-side{display:block!important;position:fixed!important;right:10px;top:56px;bottom:72px;z-index:40!important;background:#fff;border-radius:18px;box-shadow:0 6px 30px #0004;padding:10px;width:360px!important;min-width:0!important;max-width:92vw!important;overflow:auto}
+body.ls2.ls2-more #lesson.workbench-page.page>.workbench-layout>.workbench-side>.lesson-tool-panel.active{display:block!important}
+body.ls2.ls2-more .ls2-close{display:block;margin:0 0 8px auto}
+/* 抽屜裡只留下方按鈕列沒有的設定 */
+body.ls2-more #seatDragToggleBtn,body.ls2-more #classSeatLockBtn,body.ls2-more #undoSeatSwapBtn,body.ls2-more #openSeatEditorBtn,body.ls2-more #seatSaveStatus,body.ls2-more label:has(>#seatGroupSyncCheck){display:none!important}
+body.ls2-more #tempToolPanel .temp-main-card,body.ls2-more #tempActiveActions{display:none!important}
+/* 課堂工具：三張大卡片 */
+body.ls2.ls2-tools #lesson.workbench-page.page>.workbench-layout>.workbench-main{display:none!important}
+body.ls2.ls2-tools #lesson.workbench-page.page>.workbench-layout>.workbench-side{width:100%!important;max-width:none!important;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;overflow:auto}
+body.ls2.ls2-tools #classToolsPanel.active{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;height:100%;min-height:0}
+body.ls2.ls2-tools #classToolsPanel>.tool-panel-title,body.ls2.ls2-tools #classToolsPanel>.tool-panel-hint{display:none}
+body.ls2.ls2-tools #classToolsPanel>.class-tool-card{display:flex;flex-direction:column;gap:12px;margin:0;border:0;border-radius:20px;background:#fff;box-shadow:0 2px 6px #1f273314;padding:16px;min-height:0;overflow:auto;text-align:center}
+body.ls2.ls2-tools .class-tool-card h3{font-size:21px;margin:0}
+body.ls2.ls2-tools .class-timer-display{font-size:min(96px,8.5vw);line-height:1.1;flex:1;display:flex;align-items:center;justify-content:center;min-height:100px}
+body.ls2.ls2-tools .class-draw-result{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:130px;border-radius:18px}
+body.ls2.ls2-tools .class-draw-result .draw-main{font-size:min(48px,4.2vw)}
+body.ls2.ls2-tools .class-draw-result.empty .draw-main{font-size:22px}
+body.ls2.ls2-tools .class-draw-result .draw-sub{font-size:15px}
+body.ls2.ls2-tools .class-tool-card button{border-radius:99px;min-height:44px;font-size:17px}
+body.ls2.ls2-tools .class-timer-presets button{font-size:15px}
+body.ls2.ls2-tools .class-tool-actions button{min-height:58px;font-size:20px;font-weight:700}
+body.ls2.ls2-tools .class-tool-mini-score button{min-width:64px;font-size:20px}
+@media (max-width:860px){body.ls2.ls2-tools #classToolsPanel.active{grid-template-columns:1fr;height:auto}}
+body.ls2.ls2-seats.ls2-more #lesson.workbench-page.page>.workbench-layout>.workbench-side>.lesson-tool-panels{display:block!important}
+body.ls2.ls2-tools #lesson .lesson-tool-panels{height:100%;max-height:none!important;overflow:visible!important;margin:0!important}
+body.ls2.ls2-ownbar #tempActivityBanner,body.ls2.ls2-tools #tempActivityBanner{display:none!important}
+body.ls2-more #tempToolPanel .temp-result-card{display:none!important}
+body.ls2.ls2-tools .class-tool-card button.primary-action:disabled{opacity:.5;background:#2f5be8;color:#fff}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -15660,7 +15704,7 @@ const $=id=>document.getElementById(id);
 const COLORS=[['#3b6fd4','#eef3fd'],['#8257c9','#f4effc'],['#c0722a','#fdf3e9'],['#2a8c74','#eaf6f2'],['#c4487a','#fceef4'],['#2b86a3','#e9f5f9']];
 const lesson=$('lesson'), row=lesson.querySelector('.lesson-summary-row'), main=lesson.querySelector('.workbench-main');
 const box=document.createElement('div');box.id='ls2';main.appendChild(box);
-let undoStack=[], nesting=0;
+let undoStack=[], nesting=0, picked='', moving='', flash='';
 
 attendanceStatus=id=>localAttendance[id]?.status||'present';
 
@@ -15684,8 +15728,10 @@ function moveButtons(on){
 
 function activePanel(){return lesson.querySelector('.lesson-tool-panel.active')?.id||''}
 function seatsMode(){
-  if(TEMP_ACTIVITY||!currentClassId)return '';
+  if(!currentClassId)return '';
   const p=activePanel();
+  if(p==='seatToolPanel')return 'seat';
+  if(p==='tempToolPanel')return 'temp';
   return p==='scoreToolPanel'?'score':p==='attendancePanel'?'attendance':p==='equipmentPanel'&&equipmentTypesForClass().length?'equipment':'';
 }
 let wasOn=false;
@@ -15695,11 +15741,17 @@ function sync(){
   if(on!==wasOn){wasOn=on;moveButtons(on)}
   const mode=on?seatsMode():'';
   document.body.classList.toggle('ls2-seats',!!mode);
+  const tools=on&&activePanel()==='classToolsPanel';
+  document.body.classList.toggle('ls2-tools',tools);
+  document.body.classList.toggle('ls2-ownbar',mode==='seat'||mode==='temp');
+  if(mode!=='seat')picked='';
+  if(mode!=='seat'&&mode!=='temp')document.body.classList.remove('ls2-more');
+  if(mode!=='temp')moving='';
   classAll.style.display=mode==='score'?'':'none';
   groupSetup.style.display=mode==='score'&&!currentScoringGroups(currentClassId).length?'':'none';
-  undoBtn.style.display=mode?'':'none';
+  undoBtn.style.display=['score','attendance','equipment'].includes(mode)?'':'none';
   undoBtn.disabled=!undoStack.length;
-  counts.style.display=mode&&mode!=='score'?'':'none';
+  counts.style.display=mode==='attendance'||mode==='equipment'?'':'none';
   if(mode)render(mode);
 }
 
@@ -15741,8 +15793,14 @@ function openGroups(){
 function card(seat,classId,mode,color){
   const c=mk('div','ls2-card');c.style.setProperty('--c',color);
   const st=seat.student_id?seatForStudentSafe(seat):null;
+  if(mode==='seat'&&!TEMP_ACTIVITY){
+    const sid=String(seat.seat_id);c.classList.add('tap');if(picked===sid)c.classList.add('picked');
+    c.onclick=()=>pickSeat(sid,!!st);
+    if(!st){c.classList.add('empty');if(picked)c.append(mk('span','ls2-move','移到這裡'));return c}
+  }
   if(!st){c.classList.add('empty');return c}
   const id=st.student_id,status=attendanceStatus(id),excluded=EXCLUDED.has(status);
+  const quiet=mode==='seat'||mode==='temp';
   if(status!=='present'&&mode!=='equipment')c.classList.add('st-'+status);
   c.dataset.studentId=id;
   const top=mk('div','ls2-top');top.append(mk('span','ls2-num',st.seat_number));
@@ -15753,6 +15811,13 @@ function card(seat,classId,mode,color){
   const foot=mk('div','ls2-btns');
   if(mode==='score'&&!excluded)foot.append(btn('＋','p',()=>addStudentScore(id,1)),btn('−','m',()=>addStudentScore(id,-1)));
   c.append(foot);
+  if(quiet){
+    foot.classList.add('none');
+    if(mode==='temp'&&TEMP_ACTIVITY?.type==='manual'){
+      c.classList.add('tap');if(moving===String(id))c.classList.add('picked');
+      c.onclick=ev=>{if(moving&&moving!==String(id))return;ev.stopPropagation();moving=moving?'':String(id);sync()};
+    }
+  }
   if(mode==='attendance'||(mode==='equipment'&&!foot.childElementCount&&!excluded&&equipmentStatus(id,selectedEquipmentTypeId)!=='missing'))foot.classList.add('none');
   if(mode==='equipment'){
     const eq=selectedItem();
@@ -15775,7 +15840,10 @@ function card(seat,classId,mode,color){
 function render(mode){
   const classId=currentClassId,scroll=main.scrollTop;
   box.innerHTML='';
-  const seats=classSeatsSorted(classId).map(s=>({s,p:toDisplayPoint(baseSeatPoint(s,classId),classId)}));
+  const type=TEMP_ACTIVITY?.type, grouping=TEMP_ACTIVITY&&!['tempseat','seatnum'].includes(type);
+  if(grouping&&mode!=='seat'){renderTempGroups(mode);finishRender(mode,scroll);return}
+  const list=TEMP_ACTIVITY&&mode!=='seat'?tempSeatCloneList():classSeatsSorted(classId);
+  const seats=list.map(s=>({s,p:toDisplayPoint(baseSeatPoint(s,classId),classId)}));
   const by={};seats.forEach(x=>{const g=Number(x.s.seat_group_no)||0;(by[g]=by[g]||[]).push(x)});
   const groups=Object.keys(by).map(Number).map(g=>({g,list:by[g],
     x:by[g].reduce((a,i)=>a+i.p.x,0)/by[g].length, y:by[g].reduce((a,i)=>a+i.p.y,0)/by[g].length}));
@@ -15805,6 +15873,101 @@ function render(mode){
   }));
   const board=mk('div','ls2-board','黑板');
   if($('scoreViewSelect').value==='student')box.append(board,wrap);else box.append(wrap,board);
+  finishRender(mode,scroll);
+}
+
+/* 本節分組：每組一塊 */
+function renderTempGroups(mode){
+  const groups=currentTempGroups()||[],scoring=temporaryScoringGroups();
+  const n=groups.length,cols=n<=3?Math.max(n,1):n<=8?Math.ceil(n/2):5;
+  const jig=/^jigsaw/.test(TEMP_ACTIVITY.type),prefix=jig?(TEMP_ACTIVITY.jigsawView==='home'?'原始':'專家'):'本節';
+  const wrap=mk('div','ls2-groups');wrap.style.gridTemplateColumns=`repeat(${cols},minmax(0,1fr))`;
+  groups.forEach((members,i)=>{
+    const [color,bg]=COLORS[i%COLORS.length];
+    const panel=mk('section','ls2-group');panel.style.cssText=`--c:${color};--bg:${bg}`;
+    const head=mk('div','ls2-head');head.append(mk('span','',`${prefix}第${i+1}組`));
+    if(mode==='score'&&scoring[i])head.append(mk('i','ls2-gap'),btn('＋','',()=>addGroupScore(scoring[i],1)),btn('−','',()=>addGroupScore(scoring[i],-1)));
+    const grid=mk('div','ls2-seatgrid');grid.style.gridTemplateColumns=`repeat(${members.length>4?3:2},minmax(0,1fr))`;
+    members.forEach(id=>grid.append(card({student_id:id,class_id:currentClassId},currentClassId,mode,color)));
+    if(mode==='temp'&&TEMP_ACTIVITY.type==='manual'){
+      panel.classList.add('target');panel.onclick=()=>moveTo(i);
+    }
+    panel.append(head,grid);wrap.append(panel);
+  });
+  box.append(wrap);
+}
+function moveTo(index){
+  if(!moving||!TEMP_ACTIVITY)return;
+  const d=JSON.parse(JSON.stringify(TEMP_ACTIVITY));
+  if((d.groups[index]||[]).map(String).includes(moving))return;
+  d.groups.forEach(g=>{const p=g.map(String).indexOf(moving);if(p>=0)g.splice(p,1)});
+  d.groups[index].push(moving);d.groups=d.groups.filter(g=>g.length);moving='';
+  TEMP_ACTIVITY=d;TEMP_ACTIVITY_DRAFT=JSON.parse(JSON.stringify(d));saveTempActivitySession();
+  updateTempActivityUI();renderTempPreview();renderSeatGrid(currentClassId,'seatGrid',false);renderGroups(currentClassId);
+}
+
+/* 更換座位：點兩下互換 */
+function pickSeat(seatId,hasStudent){
+  if(classSeatLocked(currentClassId)){flash='座位已鎖定，請先按「🔒 已鎖定」解除';sync();return}
+  flash='';
+  if(!picked){if(hasStudent)picked=seatId}
+  else if(picked===seatId)picked='';
+  else{const from=picked;picked='';swapSeatStudents(from,seatId)}
+  sync();
+}
+
+const chip=(text,cls,fn)=>btn(text,cls||'',fn);
+const click=id=>{$(id).click();later()};
+const bar=(...kids)=>{const d=mk('div','ls2-chips');d.append(...kids);box.append(d);return d};
+const sep=text=>mk('span','ls2-label',text);
+const moreBtn=text=>chip(text,'plain',()=>{document.body.classList.toggle('ls2-more')});
+
+function seatBar(){
+  if(TEMP_ACTIVITY){
+    bar(sep('本節分組／換座進行中；要永久換座位，請先回原班座位。'),chip('← 回原班座位','reset',()=>click('returnHomeSeatsBtn')));
+    return;
+  }
+  const name=picked&&seatForStudentSafe(classSeatsSorted(currentClassId).find(s=>String(s.seat_id)===picked)||{})?.student_name;
+  box.append(mk('div','ls2-hint',flash||(name?`已選 ${name}，再點另一個位子就互換（再點一次取消）`:'點一位學生，再點另一個位子，就會互換')));
+  const undoSeat=$('undoSeatSwapBtn'),lock=classSeatLocked(currentClassId),status=$('seatSaveStatus');
+  const u=chip(undoSeat.textContent,'reset',()=>click('undoSeatSwapBtn'));u.disabled=undoSeat.disabled;
+  const l=mk('label','ls2-check');const check=mk('input');check.type='checkbox';check.checked=$('seatGroupSyncCheck').checked;
+  check.onchange=()=>{$('seatGroupSyncCheck').checked=check.checked};l.append(check,document.createTextNode('換到別組時，小組一起換'));
+  const save=chip(status.textContent,'status'+(status.classList.contains('unsaved')?' bad':''),()=>click('seatSaveStatus'));
+  bar(u,l,chip(lock?'🔒 已鎖定':'🔓 未鎖定',lock?'on':'',()=>{picked='';flash='';setClassSeatLock(!lock);later()}),
+    chip('重新設定全班座位','',()=>click('openSeatEditorBtn')),moreBtn('⚙ 顯示設定'),save);
+}
+
+function tempBar(){
+  const a=TEMP_ACTIVITY,type=a?.type,size=Number($('tempGroupSize').value)||4;
+  const act=(t,text)=>chip(text,a&&type===t?'on':'',()=>{moving='';lesson.querySelector(`[data-temp-type="${t}"]`).click();later()});
+  let hint=a?tempGroupSummary(a):'選人數，再選分組方式（只影響這一節，不會改原班座位）';
+  if(type==='manual')hint=moving?'再點一下要移過去的那一組':'點一位學生，再點另一組，就能移過去';
+  if(type==='jigsaw')hint='流程：不同教材 → 專家小組 → 回原始小組分享';
+  if(type==='jigsaw2')hint='流程：共同教材 → 專家小組 → 回原始小組 → 個別檢核';
+  box.append(mk('div','ls2-hint',hint));
+  const first=[sep('每組')];
+  [2,3,4,5,6].forEach(n=>first.push(chip(n+'人','num'+(n===size?' on':''),()=>{lesson.querySelector(`[data-temp-size="${n}"]`).click();later()})));
+  first.push(sep('分組'),act('random','🎲 隨機'),act('nearby','👥 就近'),act('pairs','🤝 兩人'),act('manual','✋ 手動'));
+  bar(...first);
+  const second=[sep('換座'),act('seatnum','🔢 按座號坐'),act('tempseat','🔀 隨機換座'),sep('拼圖法'),act('jigsaw','🧩 I'),act('jigsaw2','🧩 II')];
+  if(type==='seatnum')['numberSeatOrder','numberSeatStart'].forEach(id=>{
+    const sel=$(id).cloneNode(true);sel.removeAttribute('id');sel.value=$(id).value;
+    sel.onchange=()=>{$(id).value=sel.value;$(id).onchange();later()};second.push(sel);
+  });
+  if(/^jigsaw/.test(type))[['tempExpertGroupBtn','專家小組','expert'],['tempHomeGroupBtn','原始小組','home']]
+    .forEach(([id,text,view])=>second.push(chip(text,a.jigsawView===view?'on':'',()=>click(id))));
+  second.push(moreBtn('⚙ 不參與／避免同組'));
+  if(a){
+    if(type==='random'||type==='pairs')second.push(chip(type==='pairs'?'🔄 換夥伴':'🔄 重新分組','reset',()=>click('regroupTempBtn')));
+    second.push(chip('← 回原班座位','reset',()=>{moving='';click('returnHomeSeatsBtn')}));
+  }
+  bar(...second);
+}
+
+function finishRender(mode,scroll){
+  if(mode==='seat'){seatBar();main.scrollTop=scroll;return}
+  if(mode==='temp'){tempBar();main.scrollTop=scroll;return}
   if(mode==='attendance'){
     const chips=mk('div','ls2-chips');
     ['sick','personal','official','late','absent','other','present'].forEach(k=>chips.append(btn(ATT[k].label,k===selectedAttendanceStatus?'on':'',()=>{selectedAttendanceStatus=k;sync()})));
@@ -15812,20 +15975,25 @@ function render(mode){
     box.append(chips);
   }
   if(mode==='equipment'){equipmentBar();main.scrollTop=scroll;return}
+  if(mode!=='attendance'){main.scrollTop=scroll;return}
   const n={};currentClassStudents().forEach(s=>{const k=attendanceStatus(s.student_id);n[k]=(n[k]||0)+1});
   counts.textContent=['present','late','sick','personal','official','absent','other'].filter(k=>n[k]||k==='present').map(k=>`${ATT[k].label} ${n[k]||0}`).join('・');
   main.scrollTop=scroll;
 }
+
+/* 顯示設定／分組設定：原本的面板用抽屜打開 */
+['seatToolPanel','tempToolPanel'].forEach(id=>$(id).prepend(btn('✕ 關閉','btn ls2-close',()=>document.body.classList.remove('ls2-more'))));
 
 /* 原本的畫面更新後，同步更新新版畫面 */
 const wrapAfter=(fn,after)=>function(...a){const r=fn.apply(this,a);after(...a);return r};
 let queued=false;const later=()=>{if(!queued){queued=true;queueMicrotask(()=>{queued=false;sync()})}};
 renderSeatGrid=wrapAfter(renderSeatGrid,later);
 renderGroups=wrapAfter(renderGroups,later);
-showLessonToolPanel=wrapAfter(showLessonToolPanel,later);
+showLessonToolPanel=wrapAfter(showLessonToolPanel,()=>{document.body.classList.remove('ls2-more');picked=moving=flash='';later()});
 lesson.querySelector('.lesson-tool-nav').addEventListener('click',later);
 new MutationObserver(()=>{if(lesson.classList.contains('active')!==wasOn)sync()}).observe(lesson,{attributes:true,attributeFilter:['class']});
 $('attendanceModeBtn').addEventListener('click',()=>{if(selectedAttendanceStatus==='present')selectedAttendanceStatus='sick';later()});
+setSeatSaveStatus=wrapAfter(setSeatSaveStatus,later);
 loadLessonState=wrapAfter(loadLessonState,()=>{undoStack=[];later()});
 $('allPresentBtn').textContent='全部恢復出席';
 /* 「鉛筆盒」改名為「文具」（匯入舊資料後也會改） */
