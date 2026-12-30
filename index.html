@@ -15786,7 +15786,7 @@ body.as2 #as2 .ls2-groups{flex:1 1 0;min-height:300px}
 .ls2-chips button.mode:first-of-type{margin-left:14px}
 .ls2-chips button.as2-level{font-weight:700;padding:8px 20px;font-size:17px}
 .as2-queue{max-height:80px;overflow:auto}
-body.ls2 #lesson .lesson-tool-nav{grid-template-columns:repeat(7,1fr)!important}
+body.ls2 #lesson .lesson-tool-nav{grid-template-columns:repeat(8,1fr)!important}
 body.ls2 #lesson .lesson-tool-nav button{font-size:15px!important;white-space:nowrap;padding-left:2px;padding-right:2px}
 .as2-menu{flex:none;background:#fff;border-radius:18px;box-shadow:0 4px 18px #0003;padding:10px 14px;display:flex;flex-direction:column;gap:8px;max-height:45vh;overflow:auto}
 .as2-menurow{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -15868,7 +15868,7 @@ body.st2 #ldBtn{display:none!important}
 @media (max-width:760px){#cwHost .cw-cols{grid-template-columns:1fr}}
 
 .build-badge{display:none!important}
-body.as2 #assessment.page>.lesson-tool-nav{display:grid!important;position:fixed!important;left:12px;right:12px;bottom:8px;top:auto!important;height:auto!important;width:auto!important;max-width:none!important;margin:0!important;z-index:30;grid-template-columns:repeat(7,1fr)!important;gap:4px;background:#fff;border-radius:18px;padding:6px;box-shadow:0 4px 18px #0002}
+body.as2 #assessment.page>.lesson-tool-nav{display:grid!important;position:fixed!important;left:12px;right:12px;bottom:8px;top:auto!important;height:auto!important;width:auto!important;max-width:none!important;margin:0!important;z-index:30;grid-template-columns:repeat(8,1fr)!important;gap:4px;background:#fff;border-radius:18px;padding:6px;box-shadow:0 4px 18px #0002}
 body.as2 #assessment.page>.lesson-tool-nav button{border:0!important;border-radius:13px!important;background:none;color:#56606e;font-size:15px;min-height:46px;box-shadow:none;white-space:nowrap;padding:2px;margin:0}
 body.as2 #assessment.page>.lesson-tool-nav button.active{background:#2f4a6d!important;color:#fff!important}
 body.as2 #as2{padding-bottom:76px}
@@ -15885,6 +15885,21 @@ body.as2 #as2{padding-bottom:76px}
 .pt-msg{color:#b00;font-size:14px;min-height:18px}
 .pt-acts{display:flex;justify-content:flex-end;gap:8px}
 #manageTeacherName+.mini-btn{font-size:12px;padding:2px 10px;margin-left:8px;min-height:28px}
+
+.rec-over{position:fixed;inset:0;z-index:9998;background:#fff;display:flex;flex-direction:column}
+.rec-bar{flex:none;padding:6px 10px;border-bottom:1px solid #ddd}
+.rec-bar .btn{border-radius:99px;margin:0}
+.rec-over iframe{flex:1;width:100%;border:0;min-height:0}
+.rec-over.tool-hub{z-index:9000;background:#f6f5f2}
+.rec-over:not(.tool-hub){z-index:9998}
+.tool-title{margin-left:12px;font-size:19px}
+.tool-body{flex:1;overflow:auto;padding:14px}
+.tool-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;grid-column:1/-1}
+.tool-tile{display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;min-height:110px;border:1px solid #dde;border-radius:18px;background:#fff;cursor:pointer;font-size:19px;box-shadow:0 4px 14px #0001}
+.tool-tile span{font-size:14px;color:#667}
+
+.tool-cat{margin:18px 0 8px;font-size:18px}.tool-cat:first-child{margin-top:0}
+.tool-empty{color:#999;border:1.5px dashed #ccc;border-radius:18px;padding:18px;text-align:center}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -16471,6 +16486,7 @@ nav.addEventListener('click',e=>{
   if(currentPage!=='assessment')return;
   const b=e.target.closest('button');e.stopImmediatePropagation();e.preventDefault();
   if(!b||b===navBtn)return;
+  if(b.id==='resNavBtn'){window.openResources();return}
   let tries=0;
   (function go(){ /* 評量存好再切換 */
     if(assessmentSaving||Object.keys(pendingAssessments).length){
@@ -16788,6 +16804,44 @@ printBtn.onclick=()=>{
 };
 const watch=()=>document.body.classList.toggle('st2',document.getElementById('stats').classList.contains('active'));
 new MutationObserver(watch).observe(document.getElementById('stats'),{attributes:true,attributeFilter:['class']});
+})();
+
+/* 直笛跟奏練習：蓋在目前畫面上開啟，關掉後回到原本的地方 */
+(function(){
+  function open(){
+    const box=document.createElement('div');box.className='rec-over';
+    const bar=document.createElement('div');bar.className='rec-bar';
+    const back=document.createElement('button');back.className='btn';back.type='button';back.textContent='← 返回';back.onclick=()=>box.remove();
+    bar.append(back);
+    const f=document.createElement('iframe');f.src='recorder.html';f.title='直笛跟奏練習';f.allow='autoplay; clipboard-write';
+    box.append(bar,f);document.body.append(box);
+  }
+  /* 教學資源：首頁卡片和課堂下方按鈕開同一頁。新的練習網頁加在 CATS 裡 */
+  const CATS=[
+    {name:'🎵 直笛練習',tools:[{name:'直笛跟奏練習',note:'跟著蜜蜂練直笛',run:open}]},
+    {name:'🥁 節奏練習',tools:[]},
+    {name:'🎼 音符練習',tools:[]}
+  ];
+  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;if(tag==='button')e.type='button';return e};
+  function hub(){
+    document.querySelector('.tool-hub')?.remove();
+    const box=el('div','rec-over tool-hub'),bar=el('div','rec-bar'),back=el('button','btn','← 返回'),body=el('div','tool-body');
+    back.onclick=()=>box.remove();bar.append(back,el('b','tool-title','教學資源'));
+    CATS.forEach(c=>{
+      const list=el('div','tool-list');
+      c.tools.forEach(t=>{const b=el('button','tool-tile');b.append(el('b','',t.name),el('span','',t.note));b.onclick=t.run;list.append(b)});
+      if(!c.tools.length)list.append(el('div','tool-empty','之後加入'));
+      body.append(el('h3','tool-cat',c.name),list);
+    });
+    box.append(bar,body);document.body.append(box);
+  }
+  window.openResources=hub;
+  const card=[...document.querySelectorAll('.home-grid .home-card')].find(c=>c.textContent.startsWith('教學工具'));
+  card.innerHTML='📚 教學資源<span>直笛、節奏、音符練習</span>';
+  card.onclick=hub;
+  const navRes=el('button','','📚 教學資源');navRes.id='resNavBtn';navRes.onclick=hub;
+  const tools=[...document.querySelectorAll('.lesson-tool-nav button')].find(b=>b.textContent.includes('課堂工具'));
+  tools.after(navRes);
 })();
 </script>
 </body>
