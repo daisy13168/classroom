@@ -15775,6 +15775,26 @@ body.st2 #ldBtn{display:none!important}
 .stats-h{font-size:15px;margin:12px 0 6px;color:var(--tc)}
 .lv-chip{display:inline-block;border-radius:99px;padding:2px 10px;margin:1px;font-size:13px;font-weight:700;white-space:nowrap}
 .lv-g{background:#d9f0e0;color:#2b7d4b}.lv-t{background:#d6efef;color:#1f7070}.lv-b{background:#dbe7fb;color:#2f62c4}.lv-y{background:#ffecb8;color:#8a5700}.lv-r{background:#f9d9dc;color:#a3303d}
+#statsPrintHead{display:none}
+@media print{
+  body.st2{background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact;overflow:visible!important;height:auto!important}
+  body.st2 .topbar,body.st2 #ldBtn,body.st2 .page:not(#stats),body.st2 .stats-head-card,body.st2 .stats-tabs,body.st2 dialog{display:none!important}
+  body.st2 main,body.st2 .app,body.st2 .container,body.st2 #stats{margin:0!important;padding:0!important;max-width:none!important}
+  body.st2 #statsPrintHead{display:block;margin-bottom:8px}
+  #statsPrintHead h2{margin:0 0 2px;font-size:18px}
+  body.st2 .card{box-shadow:none!important;border:0!important;padding:0!important}
+  /* 上方摘要卡只印在總覽 */
+  body.st2 #statsContent:not(:has(#statsOverviewPanel.active)) #statsSummaryCards{display:none!important}
+  body.st2 .stats-summary-grid{grid-template-columns:repeat(3,1fr)!important}
+  body.st2 .stats-table-wrap{max-height:none!important;overflow:visible!important}
+  body.st2 .stats-table{width:100%!important;min-width:0!important}
+  body.st2 .stats-table th,body.st2 .stats-table tfoot td{position:static!important}
+  body.st2 .stats-table tfoot{display:table-row-group}
+  body.st2 .stats-table tr{break-inside:avoid}
+  body.st2 .stats-table th,body.st2 .stats-table td{padding:3px 5px!important;font-size:12px!important}
+  body.st2 .stats-table.wide th,body.st2 .stats-table.wide td{white-space:normal;font-size:10px!important;padding:2px 3px!important}
+  body.st2 .stats-table.wide .lv-chip{font-size:9px;padding:0 4px}
+}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -16467,6 +16487,30 @@ renderStatsOverview=function(){
 };
 const ICON={statsOverviewPanel:'📊',statsStudentPanel:'👧',statsGroupPanel:'👥',statsAttendancePanel:'✅',statsEquipmentPanel:'🎒',statsAssessmentPanel:'📝'};
 document.querySelectorAll('.stats-tab').forEach(b=>b.textContent=ICON[b.dataset.statsPanel]+' '+b.textContent);
+/* 列印／存成 PDF：印目前看的分頁 */
+const head=document.createElement('div');head.id='statsPrintHead';
+document.getElementById('stats').prepend(head);
+const printBtn=document.createElement('button');printBtn.type='button';printBtn.className='btn stats-export-btn';printBtn.id='statsPrintBtn';printBtn.textContent='🖨 列印／PDF';
+document.getElementById('statsExportBtn').before(printBtn);
+const pageStyle=document.head.appendChild(document.createElement('style'));
+let oldTitle='';
+const prepare=()=>{
+  if(!document.getElementById('stats').classList.contains('active'))return;
+  const tab=document.querySelector('.stats-tab.active')?.textContent.replace(/^\S+\s/,'')||'';
+  const cls=document.getElementById('statsClassSelect').selectedOptions[0]?.textContent||'';
+  const range=(document.getElementById('statsStartDate').value||'最早')+' ～ '+(document.getElementById('statsEndDate').value||'最新');
+  head.innerHTML=`<h2>紀錄統計：${statsEscape(tab)}</h2><div>${statsEscape(cls)}　${statsEscape(range)}</div>`;
+  /* 評量表欄位多，用橫向 */
+  pageStyle.textContent=`@page{size:A4 ${document.querySelector('#statsAssessmentPanel.active')?'landscape':'portrait'};margin:10mm}`;
+  if(!oldTitle)oldTitle=document.title;
+  document.title=`紀錄統計_${cls}_${tab}_${getTodayText()}`.replace(/[\\/:*?"<>|｜\s]+/g,'_');
+};
+window.addEventListener('beforeprint',prepare);
+window.addEventListener('afterprint',()=>{if(oldTitle){document.title=oldTitle;oldTitle=''}});
+printBtn.onclick=()=>{
+  if(!STATS_DATA||!document.getElementById('statsContent').offsetParent){alert('目前沒有可列印的統計資料。');return}
+  prepare();window.print();
+};
 const watch=()=>document.body.classList.toggle('st2',document.getElementById('stats').classList.contains('active'));
 new MutationObserver(watch).observe(document.getElementById('stats'),{attributes:true,attributeFilter:['class']});
 })();
