@@ -3439,9 +3439,9 @@ addEventListener('DOMContentLoaded',async()=>{
     const f=e.target.files[0];e.target.value='';if(!f)return;
     if(!confirm('匯入「'+f.name+'」會取代目前這台裝置上的資料，確定嗎？'))return;
     say('匯入中…');
-    try{await importFile(f);Object.keys(localStorage).filter(k=>k!=='dev').forEach(k=>localStorage.removeItem(k));location.reload()}catch(err){say(err.message)}
+    try{await importFile(f);Object.keys(localStorage).filter(k=>!['dev','classroom_period_times_v1','recorder-practice-v1','classroom_last_download'].includes(k)).forEach(k=>localStorage.removeItem(k));location.reload()}catch(err){say(err.message)}
   };
-  $('ldOut').onclick=()=>exclusive(async()=>{await load();download(URL.createObjectURL(toBlob(books.MAIN)),'課堂資料備份_'+fmt(new Date(),'yyyyMMdd_HHmm')+'.xlsx');say('已下載。')});
+  $('ldOut').onclick=()=>exclusive(async()=>{await load();download(URL.createObjectURL(toBlob(books.MAIN)),'課堂資料備份_'+fmt(new Date(),'yyyyMMdd_HHmm')+'.xlsx');try{localStorage.setItem('classroom_last_download',String(Date.now()))}catch(e){}dispatchEvent(new Event('classroom-downloaded'));say('已下載。')});
   navigator.storage?.persist?.();
 });
 })();
@@ -9071,7 +9071,7 @@ function helpContextSpecV25(){
     courses:{page:'今日課程',title:'開始今天的課程',lead:'選擇要上課的班級，即可進入本節課堂。',items:['班級卡會顯示人數與班級識別色。','尚未完成基本設定的班級，先回班級管理補齊學生或座位。','進入課堂後，左側座位表保持不動，右側切換教學功能。'],tip:'同一班的識別色會一路沿用到課堂與班級設定頁。'},
     assessment:{page:'形成性評量',title:'記錄學生當下的學習表現',lead:'選好班級、日期與評量項目後，直接為學生點選量表等級。',items:['未評學生可從名單快速找到。','請假或缺席學生依規則不列入本次評量。','需要補評時可切換補評模式。'],tip:'量表的 2～5 階名稱可到「形成性評量設定」調整。'},
     stats:{page:'紀錄統計',title:'查看班級與學生紀錄',lead:'先選班級與日期範圍，再切換總覽、學生、小組、出缺席、物品與評量。',items:['同一份統計資料只讀取一次，切分頁不會重讀 Sheets。','有快取時會先顯示上次資料，再背景更新。','需要檔案時再使用右上「匯出資料」。'],tip:'查看舊學年度時先選班級；真正需要某班紀錄時才載入該班資料。'},
-    dataManage:{page:'資料管理',title:'處理備份與歷年資料',lead:'這裡是低頻資料功能，平常上課不需要進來。',items:['資料備份：建立目前試算表的安全副本。','歷年資料：快速回到指定學年度查看班級。','最近刪除：還原誤刪班級，或確定後永久刪除。'],tip:'永久刪除無法還原；一般刪除會先進「最近刪除」。'},
+    dataManage:{page:'資料管理',title:'處理備份與歷年資料',lead:'這裡是低頻資料功能，平常上課不需要進來。',items:['備份：下載備份檔保存；換裝置時用匯入備份檔。','歷年資料：快速回到指定學年度查看班級。','最近刪除：還原誤刪班級，或確定後永久刪除。'],tip:'永久刪除無法還原；一般刪除會先進「最近刪除」。'},
     assessmentSettings:{page:'形成性評量設定',title:'設定評量項目與量表',lead:'每個評量項目都可以使用自己的 2～5 階量表。',items:['可使用二階、三階、四階、五階範本。','每一階的文字都能自行修改。','停用只影響未來使用，過去紀錄仍保留。'],tip:'實際上課時只需要點選一個等級，不需要重新設定量表。'},
     manage:{page:'班級管理',title:'管理本學年度的班級',lead:'在同一頁建立、查看與繼續設定多個班級。',items:['上方切換學年度；一年通常只新增一次學年度。','可單筆新增，也可批次建立多個班級。','每張班級卡直接顯示學生、桌位與入座進度。'],tip:'班級卡右上「⋯」可改識別色或刪除建錯的班級。'}
   };
@@ -15900,6 +15900,12 @@ body.as2 #as2{padding-bottom:76px}
 
 .tool-cat{margin:18px 0 8px;font-size:18px}.tool-cat:first-child{margin-top:0}
 .tool-empty{color:#999;border:1.5px dashed #ccc;border-radius:18px;padding:18px;text-align:center}
+
+.dl-acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
+.dl-acts .btn{flex:1;min-width:150px;min-height:60px;font-size:18px;margin:0}
+.dl-warn{color:#a35b00;font-weight:700}
+.dl-fold summary{cursor:pointer;font-weight:800;font-size:17px}
+#dataManage .data-manage-grid{align-items:start}
 </style>
 <script>
 /* 今日課程：新版加扣分／點名畫面，預設全班出席，復原 */
@@ -16842,6 +16848,42 @@ new MutationObserver(watch).observe(document.getElementById('stats'),{attributes
   const navRes=el('button','','📚 教學資源');navRes.id='resNavBtn';navRes.onclick=hub;
   const tools=[...document.querySelectorAll('.lesson-tool-nav button')].find(b=>b.textContent.includes('課堂工具'));
   tools.after(navRes);
+})();
+
+/* 資料管理：兩個大按鈕，舊版本和歷年資料收起來 */
+(function(){
+  const $=id=>document.getElementById(id);
+  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text)e.textContent=text;if(tag==='button')e.type='button';return e};
+  const cards=[...document.querySelectorAll('#dataManage .data-manage-card')];
+  const [backup,versions,history,deleted]=cards;
+  backup.querySelector('h3').textContent='備份';
+  backup.querySelector('.sub').textContent='下課或每週下載一次。換裝置時，到另一台匯入。';
+  $('lastBackupText').hidden=true;$('createBackupBtn').hidden=true;
+  const info=el('div','data-manage-status');info.id='dlBackupInfo';
+  const acts=el('div','dl-acts');
+  const down=el('button','btn primary','⬇ 下載備份檔'),up=el('button','btn','⬆ 匯入備份檔');
+  down.onclick=()=>$('ldOut').click();
+  up.onclick=()=>{$('ldBtn').click();$('ldIn').click()}; /* 開著對話框才看得到匯入訊息 */
+  acts.append(down,up);backup.append(info,acts);
+  function refresh(){
+    let t=0;try{t=Number(localStorage.getItem('classroom_last_download'))||0}catch(e){}
+    const days=t?Math.round((new Date().setHours(0,0,0,0)-new Date(t).setHours(0,0,0,0))/86400000):0;
+    info.textContent=!t?'⚠ 這台裝置還沒有下載過備份':(days>=7?'⚠ ':'')+`上次下載：${new Date(t).toLocaleDateString('zh-TW')}（${days?days+' 天前':'今天'}）`;
+    info.classList.toggle('dl-warn',!t||days>=7);
+  }
+  refresh();addEventListener('classroom-downloaded',refresh);
+  new MutationObserver(refresh).observe($('dataManage'),{attributes:true,attributeFilter:['class']});
+  function fold(card,title){
+    const d=el('details','card data-manage-card dl-fold');d.append(el('summary','',title));
+    card.querySelector('h3').remove();while(card.firstChild)d.append(card.firstChild);
+    card.replaceWith(d);
+  }
+  versions.querySelector('.sub').textContent='存在這台裝置裡的舊版本。還原前會自動再備份一次目前資料。';
+  history.querySelector('.sub').textContent='各學年度的班級數量。';
+  fold(versions,'舊版本還原');fold(history,'歷年資料');
+  deleted.querySelector('.sub').textContent='刪掉的班級在這裡，可以還原。';
+  /* 有班級之後，左下角的浮動按鈕就收起來；新裝置仍看得到，方便匯入 */
+  setInterval(()=>{const b=$('ldBtn');if(b)b.style.visibility=DATA?.classes?.length?'hidden':''},800);
 })();
 </script>
 </body>
